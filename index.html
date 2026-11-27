@@ -1,135 +1,271 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 
 <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="css/init.css">
     <link rel="stylesheet" href="css/common.css">
     <link rel="stylesheet" href="css/index.css">
-
     <script type="text/javascript" src="js/Coord.js"></script>
-    <script type="text/javascript" src="js/jquery-2.1.3.min.js"></script>
-    <script type="text/javascript" src="js/jquery.slotmachine.js"></script>
-    <script>
-        var $j = jQuery.noConflict();
-    </script>
-
+    <script type="text/javascript" src="js/CellData.js"></script>
     <script type="text/javascript" src="js/Option.js"></script>
     <script type="text/javascript" src="js/Rule.js"></script>
-    <script type="text/javascript" src="js/CellData.js"></script>
     <script type="text/javascript" src="js/index.js"></script>
     <title>飞行棋</title>
 </head>
 
 <body>
-    <div class="main">
-        <div class="dice" id="dice">
-            <div class="slot slot1">
-                <div class="dot"></div>
+    <div class="main" id="boardMain">
+        <!-- 顶部HUD控制栏 -->
+        <div class="board-hud" id="boardHud">
+            <div class="hud-left">
+                <span class="hud-round" id="hudRound">未开局</span>
+                <span class="hud-turn" id="hudTurn">请先配置角色</span>
             </div>
-            <div class="slot slot2">
-                <div class="dot"></div>
-                <div class="dot"></div>
-            </div>
-            <div class="slot slot3">
-                <div class="dot"></div>
-                <div class="dot"></div>
-                <div class="dot"></div>
-            </div>
-            <div class="slot slot4">
-                <div class="dot"></div>
-                <div class="dot"></div>
-                <div class="dot"></div>
-                <div class="dot"></div>
-            </div>
-            <div class="slot slot5">
-                <div class="dot"></div>
-                <div class="dot"></div>
-                <div class="dot"></div>
-                <div class="dot"></div>
-                <div class="dot"></div>
-            </div>
-            <div class="slot slot6">
-                <div class="dot"></div>
-                <div class="dot"></div>
-                <div class="dot"></div>
-                <div class="dot"></div>
-                <div class="dot"></div>
-                <div class="dot"></div>
+            <div class="hud-actions">
+                <button type="button" class="hud-btn" id="btnManualReport" title="立即汇总当前所有角色位置到酒馆输入框">📋 生成位置报告</button>
+                <button type="button" class="hud-btn" id="btnOpenCellEditor" title="自定义棋盘格子文本">📝 格子设置</button>
+                <button type="button" class="hud-btn" id="btnOpenSettings" title="打开对局配置 / 重新开始">⚙️ 对局设置</button>
             </div>
         </div>
-        <div id="sdnred" class="showdicenum sdnred"></div>
-        <div id="sdnblue" class="showdicenum sdnblue"></div>
-        <div id="sdnyellow" class="showdicenum sdnyellow"></div>
-        <div id="sdngreen" class="showdicenum sdngreen"></div>
-        <div class="option">
-            <div class="option-child-one">
-                <div class="line mb">
-                    <div class="line-circle" style="background-color: red"></div>
-                    <ul class="fl" id="redUser">
-                        <li class="bt fl bth">玩家</li>
-                        <li class="bt fl">无</li>
-                    </ul>
-                </div>
-                <div class="line mb">
-                    <div class="line-circle" style="background-color: blue"></div>
-                    <ul class="fl" id="blueUser">
-                        <li class="bt fl">玩家</li>
-                        <li class="bt fl">无</li>
-                    </ul>
-                </div>
-                <div class="line mb">
-                    <div class="line-circle" style="background-color: yellow"></div>
-                    <ul class="fl" id="yellowUser">
-                        <li class="bt fl">玩家</li>
-                        <li class="bt fl">无</li>
-                    </ul>
-                </div>
-                <div class="line mb">
-                    <div class="line-circle" style="background-color: green"></div>
-                    <ul class="fl" id="greenUser">
-                        <li class="bt fl">玩家</li>
-                        <li class="bt fl">无</li>
-                    </ul>
-                </div>
-                <div class="line mt mb">
-                    <div class="option-cl">起飞点数</div>
-                    <div class="fl" id="qifei">
-                        <label class="qifei-checkbox"><input type="checkbox" value="1"><span>1</span></label>
-                        <label class="qifei-checkbox"><input type="checkbox" value="2"><span>2</span></label>
-                        <label class="qifei-checkbox"><input type="checkbox" value="3"><span>3</span></label>
-                        <label class="qifei-checkbox"><input type="checkbox" value="4"><span>4</span></label>
-                        <label class="qifei-checkbox"><input type="checkbox" value="5"><span>5</span></label>
-                        <label class="qifei-checkbox"><input type="checkbox" value="6" checked><span>6</span></label>
-                    </div>
-                </div>
-                <div class="line mt mb">
-                    <div class="option-cl">棋子数量</div>
-                    <div class="fl" id="pieceCount">
-                        <label class="piece-radio"><input type="radio" name="pieceCount"
-                                value="1"><span>1</span></label>
-                        <label class="piece-radio"><input type="radio" name="pieceCount"
-                                value="2"><span>2</span></label>
-                        <label class="piece-radio"><input type="radio" name="pieceCount"
-                                value="3"><span>3</span></label>
-                        <label class="piece-radio"><input type="radio" name="pieceCount" value="4"
-                                checked><span>4</span></label>
-                    </div>
-                </div>
-            </div>
-            <div id="begin" class="option-begin">开始</div>
-        </div>
-    </div>
-    <div class="shade">&nbsp;</div>
 
-    <!-- Cell Info Modal -->
+        <!-- 中心骰子 -->
+        <div class="dice" id="dice" title="点击投掷骰子">
+            <div class="slot slot1 active" data-face="1">
+                <div class="dot"></div>
+            </div>
+            <div class="slot slot2" data-face="2">
+                <div class="dot"></div>
+                <div class="dot"></div>
+            </div>
+            <div class="slot slot3" data-face="3">
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+            </div>
+            <div class="slot slot4" data-face="4">
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+            </div>
+            <div class="slot slot5" data-face="5">
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+            </div>
+            <div class="slot slot6" data-face="6">
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+                <div class="dot"></div>
+            </div>
+        </div>
+
+        <!-- 四角状态与角色名称标识 -->
+        <div class="corner-panel corner-red" id="cornerRed">
+            <div class="corner-name" id="nameRed">红方</div>
+            <div id="sdnred" class="showdicenum sdnred">未开局</div>
+        </div>
+        <div class="corner-panel corner-blue" id="cornerBlue">
+            <div class="corner-name" id="nameBlue">蓝方</div>
+            <div id="sdnblue" class="showdicenum sdnblue">未开局</div>
+        </div>
+        <div class="corner-panel corner-yellow" id="cornerYellow">
+            <div class="corner-name" id="nameYellow">黄方</div>
+            <div id="sdnyellow" class="showdicenum sdnyellow">未开局</div>
+        </div>
+        <div class="corner-panel corner-green" id="cornerGreen">
+            <div class="corner-name" id="nameGreen">绿方</div>
+            <div id="sdngreen" class="showdicenum sdngreen">未开局</div>
+        </div>
+
+        <!-- 设置与开局弹窗 -->
+        <div class="option" id="optionPanel">
+            <div class="option-tabs">
+                <button type="button" class="option-tab active" data-tab="game">对局设置</button>
+                <button type="button" class="option-tab" data-tab="cells">格子文本设置</button>
+                <button type="button" class="option-close-btn" id="btnCloseOption" title="关闭面板返回棋盘" style="display:none;">✕</button>
+            </div>
+
+            <!-- Tab 1: 对局设置 -->
+            <div class="option-tab-body active" id="tabGame">
+                <div class="option-section-head">
+                    <span>棋子归属与名称（填写控制角色名与行动方式）</span>
+                    <button type="button" class="mini-btn" id="btnFillTavernNames" style="display:none;">读取酒馆名字</button>
+                </div>
+
+                <div class="player-row">
+                    <div class="line-circle" style="background-color: #FF5252"></div>
+                    <input type="text" class="name-input" id="redName" value="玩家" maxlength="20" placeholder="红方角色名">
+                    <ul class="role-group" id="redUser">
+                        <li class="role-btn bth" data-role="player" title="本人操作，轮到时汇总战报">玩家</li>
+                        <li class="role-btn" data-role="npc_auto" title="自动摇骰并智能走棋">自动</li>
+                        <li class="role-btn" data-role="npc_manual" title="手动代点摇骰走棋">手动</li>
+                        <li class="role-btn" data-role="close">无</li>
+                    </ul>
+                </div>
+
+                <div class="player-row">
+                    <div class="line-circle" style="background-color: #448AFF"></div>
+                    <input type="text" class="name-input" id="blueName" value="蓝方角色" maxlength="20" placeholder="蓝方角色名">
+                    <ul class="role-group" id="blueUser">
+                        <li class="role-btn" data-role="player">玩家</li>
+                        <li class="role-btn" data-role="npc_auto">自动</li>
+                        <li class="role-btn" data-role="npc_manual">手动</li>
+                        <li class="role-btn bth" data-role="close">无</li>
+                    </ul>
+                </div>
+
+                <div class="player-row">
+                    <div class="line-circle" style="background-color: #FFD740"></div>
+                    <input type="text" class="name-input" id="yellowName" value="黄方角色" maxlength="20" placeholder="黄方角色名">
+                    <ul class="role-group" id="yellowUser">
+                        <li class="role-btn" data-role="player">玩家</li>
+                        <li class="role-btn" data-role="npc_auto">自动</li>
+                        <li class="role-btn" data-role="npc_manual">手动</li>
+                        <li class="role-btn bth" data-role="close">无</li>
+                    </ul>
+                </div>
+
+                <div class="player-row">
+                    <div class="line-circle" style="background-color: #69F0AE"></div>
+                    <input type="text" class="name-input" id="greenName" value="绿方角色" maxlength="20" placeholder="绿方角色名">
+                    <ul class="role-group" id="greenUser">
+                        <li class="role-btn" data-role="player">玩家</li>
+                        <li class="role-btn" data-role="npc_auto">自动</li>
+                        <li class="role-btn" data-role="npc_manual">手动</li>
+                        <li class="role-btn bth" data-role="close">无</li>
+                    </ul>
+                </div>
+
+                <div class="config-grid">
+                    <div class="config-row">
+                        <div class="option-cl">起飞点数</div>
+                        <div class="option-controls" id="qifei">
+                            <label class="qifei-checkbox"><input type="checkbox" value="1"><span>1</span></label>
+                            <label class="qifei-checkbox"><input type="checkbox" value="2"><span>2</span></label>
+                            <label class="qifei-checkbox"><input type="checkbox" value="3"><span>3</span></label>
+                            <label class="qifei-checkbox"><input type="checkbox" value="4"><span>4</span></label>
+                            <label class="qifei-checkbox"><input type="checkbox" value="5"><span>5</span></label>
+                            <label class="qifei-checkbox"><input type="checkbox" value="6" checked><span>6</span></label>
+                        </div>
+                    </div>
+
+                    <div class="config-row">
+                        <div class="option-cl">棋子数量</div>
+                        <div class="option-controls" id="pieceCount">
+                            <label class="piece-radio"><input type="radio" name="pieceCount" value="1"><span>1</span></label>
+                            <label class="piece-radio"><input type="radio" name="pieceCount" value="2"><span>2</span></label>
+                            <label class="piece-radio"><input type="radio" name="pieceCount" value="3"><span>3</span></label>
+                            <label class="piece-radio"><input type="radio" name="pieceCount" value="4" checked><span>4</span></label>
+                        </div>
+                    </div>
+
+                    <div class="config-row">
+                        <div class="option-cl">酒馆联动</div>
+                        <div class="option-controls tavern-opts">
+                            <label class="toggle-chip"><input type="checkbox" id="optFastNpc" checked><span>非玩家快速动画</span></label>
+                            <select id="optReportFormat" class="opt-select" title="战报格式">
+                                <option value="compact">精简战报(合并停机坪)</option>
+                                <option value="detailed">详尽战报(列出每枚棋子)</option>
+                            </select>
+                            <select id="optInputMode" class="opt-select" title="写入底部输入框方式">
+                                <option value="append">输入框追加</option>
+                                <option value="replace">输入框覆盖</option>
+                            </select>
+                            <select id="optCellScope" class="opt-select" title="格子自定义文本保存范围">
+                                <option value="global">格子全局共享</option>
+                                <option value="chat">格子按聊天独立</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="option-footer">
+                    <div id="begin" class="option-begin">开始新对局</div>
+                    <button type="button" id="btnApplyOnly" class="option-secondary" style="display:none;">仅保存名称与联动设置</button>
+                </div>
+            </div>
+
+            <!-- Tab 2: 格子文本设置 -->
+            <div class="option-tab-body" id="tabCells">
+                <div class="cell-editor-toolbar">
+                    <div class="cell-filter-pills" id="cellFilterPills">
+                        <button type="button" class="filter-pill active" data-group="all">全部</button>
+                        <button type="button" class="filter-pill" data-group="main">主路径(1-52)</button>
+                        <button type="button" class="filter-pill" data-group="red">红跑道</button>
+                        <button type="button" class="filter-pill" data-group="blue">蓝跑道</button>
+                        <button type="button" class="filter-pill" data-group="yellow">黄跑道</button>
+                        <button type="button" class="filter-pill" data-group="green">绿跑道</button>
+                        <button type="button" class="filter-pill" data-group="takeoff">起飞点</button>
+                    </div>
+                    <input type="text" id="cellSearchInput" class="cell-search-input" placeholder="搜索格号或文本...">
+                </div>
+
+                <div class="cell-editor-list" id="cellEditorList"></div>
+
+                <div class="cell-editor-actions">
+                    <button type="button" class="mini-btn" id="btnExportCells">导出 JSON</button>
+                    <button type="button" class="mini-btn" id="btnImportCells">导入 JSON</button>
+                    <button type="button" class="mini-btn danger" id="btnResetCells">全部重置为 empty</button>
+                    <button type="button" class="mini-btn primary" id="btnSaveCells">保存并返回</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 胜利横幅 -->
+        <div class="victory-overlay" id="victoryOverlay">
+            <div class="victory-card">
+                <div class="victory-title" id="victoryTitle">游戏结束</div>
+                <div class="victory-desc" id="victoryDesc"></div>
+                <div class="victory-btns">
+                    <button type="button" class="mini-btn primary" id="btnVictoryRestart">再来一局</button>
+                    <button type="button" class="mini-btn" id="btnVictoryClose">查看棋盘</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 棋盘内非阻塞提示 -->
+        <div class="board-toast" id="boardToast"></div>
+    </div>
+
+    <!-- 格子详情与快捷编辑弹窗 -->
     <div class="cell-modal-overlay" id="cellModal">
         <div class="cell-modal-dialog">
-            <button class="cell-modal-close" id="cellModalClose">❌</button>
+            <button type="button" class="cell-modal-close" id="cellModalClose">❌</button>
+            <div class="cell-modal-title" id="cellModalTitle">格子信息</div>
             <div class="cell-modal-content" id="cellModalContent">empty</div>
+            <div class="cell-modal-edit-box" id="cellModalEditBox" style="display:none;">
+                <textarea id="cellModalTextarea" rows="3" placeholder="输入该格子的自定义描述/事件（留空则恢复 empty）"></textarea>
+                <div class="cell-modal-edit-actions">
+                    <button type="button" class="mini-btn" id="btnCellCancelEdit">取消</button>
+                    <button type="button" class="mini-btn primary" id="btnCellSaveEdit">保存格子文本</button>
+                </div>
+            </div>
+            <div class="cell-modal-footer" id="cellModalFooter">
+                <button type="button" class="mini-btn" id="btnCellStartEdit">✏️ 编辑此格文本</button>
+            </div>
         </div>
     </div>
 
+    <!-- JSON 导入/导出弹窗 -->
+    <div class="cell-modal-overlay" id="jsonModal">
+        <div class="cell-modal-dialog json-modal-dialog">
+            <button type="button" class="cell-modal-close" id="jsonModalClose">❌</button>
+            <div class="cell-modal-title" id="jsonModalTitle">格子配置 JSON</div>
+            <textarea id="jsonModalTextarea" rows="10" placeholder='例如：{"5": "风速顺风区", "100": "红方出发坪"}'></textarea>
+            <div class="cell-modal-edit-actions">
+                <button type="button" class="mini-btn" id="btnJsonCopy">复制</button>
+                <button type="button" class="mini-btn primary" id="btnJsonApply">确认导入</button>
+            </div>
+        </div>
+    </div>
 </body>
 
 </html>

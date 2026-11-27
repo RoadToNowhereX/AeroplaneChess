@@ -443,3 +443,13 @@ var initGreenCoord = [{
     'top': '165',
     'left': '166'
 }];
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+        COORD: COORD,
+        initRedCoord: initRedCoord,
+        initBlueCoord: initBlueCoord,
+        initYellowCoord: initYellowCoord,
+        initGreenCoord: initGreenCoord
+    };
+}
