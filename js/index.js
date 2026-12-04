@@ -31,6 +31,17 @@
         44: 'right', 4: 'right'
     };
 
+    // 起飞点格子（id 100-103），棋盘底图与格子绘制共用
+    var TAKEOFF_POSITIONS = [
+        { top: 45, left: 678, id: 100, arrow: 'down' },
+        { top: 678, left: 896, id: 101, arrow: 'left' },
+        { top: 892, left: 258, id: 102, arrow: 'up' },
+        { top: 259, left: 45, id: 103, arrow: 'right' }
+    ];
+
+    var BOARD_SIZE = 985;
+    var BOARD_CENTER = { x: 493, y: 493 };
+
     var gameState = {
         phase: 'setup',      // 'setup' | 'playing' | 'ended'
         winner: null,
@@ -838,7 +849,163 @@
         }
     }
 
+    function getHangarGroups() {
+        return [
+            { coords: initRedCoord, color: 'red' },
+            { coords: initBlueCoord, color: 'blue' },
+            { coords: initYellowCoord, color: 'yellow' },
+            { coords: initGreenCoord, color: 'green' }
+        ];
+    }
+
+    function getCellCenter(coord) {
+        return {
+            x: parseInt(coord.left, 10) + 25,
+            y: parseInt(coord.top, 10) + 25
+        };
+    }
+
+    function polarPoint(cx, cy, r, deg) {
+        var rad = deg * Math.PI / 180;
+        return {
+            x: Math.round((cx + r * Math.cos(rad)) * 100) / 100,
+            y: Math.round((cy + r * Math.sin(rad)) * 100) / 100
+        };
+    }
+
+    // 跑道终点格到棋盘中心的距离（跑道沿坐标轴，曼哈顿距离即欧氏距离）
+    function laneEndDistance(p) {
+        return Math.abs(p.x - BOARD_CENTER.x) + Math.abs(p.y - BOARD_CENTER.y);
+    }
+
+    /**
+     * 生成棋盘底图 SVG：底板、主路径航道、四色跑道、机库底板、起飞点底座与中心骰盘
+     * 所有坐标均由 COORD / 机库坐标推导，与格子绘制保持一致
+     */
+    function buildBoardUnderlayMarkup() {
+        var parts = [];
+        parts.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + BOARD_SIZE + ' ' + BOARD_SIZE + '" width="' + BOARD_SIZE + '" height="' + BOARD_SIZE + '" aria-hidden="true" focusable="false">');
+        parts.push('<defs><linearGradient id="acBoardBase" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0" stop-color="#f8f9fc"/><stop offset="1" stop-color="#e8ecf3"/>' +
+            '</linearGradient></defs>');
+        parts.push('<rect x="0" y="0" width="' + BOARD_SIZE + '" height="' + BOARD_SIZE + '" fill="url(#acBoardBase)"/>');
+        parts.push('<rect x="7" y="7" width="971" height="971" rx="10" fill="none" stroke="#dde3ec" stroke-width="2"/>');
+
+        // 四色跑道：从主路径入口格（r 标记）连到该色跑道终点格
+        var laneEnds = {};
+        for (var color in RUNWAY_MAP) {
+            if (!Object.prototype.hasOwnProperty.call(RUNWAY_MAP, color)) continue;
+            var range = RUNWAY_MAP[color];
+            var entry = null;
+            var last = null;
+            for (var i = 0; i < COORD.length; i++) {
+                var c = COORD[i];
+                if (c.r === 'yes' && c.color === color) entry = getCellCenter(c);
+                if (c.id === range.end) last = getCellCenter(c);
+            }
+            if (!entry || !last) continue;
+            laneEnds[color] = last;
+            var laneColor = getBoardColor(color);
+            parts.push('<rect x="' + (Math.min(entry.x, last.x) - 28) + '" y="' + (Math.min(entry.y, last.y) - 28) + '"' +
+                ' width="' + (Math.abs(entry.x - last.x) + 56) + '" height="' + (Math.abs(entry.y - last.y) + 56) + '" rx="28"' +
+                ' fill="' + laneColor + '" fill-opacity="0.18" stroke="' + laneColor + '" stroke-opacity="0.5" stroke-width="1.5"/>');
+        }
+
+        // 主路径航道：沿 1-52 号格中心连线
+        var loop = [];
+        for (var k = 0; k < COORD.length; k++) {
+            if (COORD[k].id >= 1 && COORD[k].id <= 52) {
+                loop.push({ id: COORD[k].id, p: getCellCenter(COORD[k]) });
+            }
+        }
+        loop.sort(function (a, b) { return a.id - b.id; });
+        var d = '';
+        for (var m = 0; m < loop.length; m++) {
+            d += (m === 0 ? 'M' : 'L') + loop[m].p.x + ' ' + loop[m].p.y + ' ';
+        }
+        d += 'Z';
+        parts.push('<path d="' + d + '" fill="none" stroke="#cdd5e1" stroke-width="60" stroke-linejoin="round" stroke-linecap="round"/>');
+        parts.push('<path d="' + d + '" fill="none" stroke="#ffffff" stroke-width="56" stroke-linejoin="round" stroke-linecap="round"/>');
+
+        // 四角机库底板
+        var hangars = getHangarGroups();
+        for (var h = 0; h < hangars.length; h++) {
+            var coords = hangars[h].coords || [];
+            if (!coords.length) continue;
+            var minL = Infinity;
+            var maxL = -Infinity;
+            var minT = Infinity;
+            var maxT = -Infinity;
+            for (var j = 0; j < coords.length; j++) {
+                var l = parseInt(coords[j].left, 10);
+                var t = parseInt(coords[j].top, 10);
+                minL = Math.min(minL, l);
+                maxL = Math.max(maxL, l);
+                minT = Math.min(minT, t);
+                maxT = Math.max(maxT, t);
+            }
+            var px = minL - 11;
+            var py = minT - 11;
+            var pw = (maxL - minL) + 72;
+            var ph = (maxT - minT) + 72;
+            var plateColor = getBoardColor(hangars[h].color);
+            parts.push('<rect x="' + px + '" y="' + (py + 3) + '" width="' + pw + '" height="' + ph + '" rx="24" fill="#0f172a" fill-opacity="0.05"/>');
+            parts.push('<rect x="' + px + '" y="' + py + '" width="' + pw + '" height="' + ph + '" rx="24"' +
+                ' fill="' + plateColor + '" fill-opacity="0.12" stroke="' + plateColor + '" stroke-opacity="0.45" stroke-width="1.5"/>');
+            parts.push('<rect x="' + (px + 7) + '" y="' + (py + 7) + '" width="' + (pw - 14) + '" height="' + (ph - 14) + '" rx="18"' +
+                ' fill="none" stroke="' + plateColor + '" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="6 6"/>');
+        }
+
+        // 起飞点底座
+        for (var tp = 0; tp < TAKEOFF_POSITIONS.length; tp++) {
+            var pad = getCellCenter(TAKEOFF_POSITIONS[tp]);
+            parts.push('<circle cx="' + pad.x + '" cy="' + pad.y + '" r="26"' +
+                ' fill="#111827" fill-opacity="0.07" stroke="#111827" stroke-opacity="0.28" stroke-width="1.5" stroke-dasharray="5 5"/>');
+        }
+
+        // 中心骰盘：圆盘半径 = 跑道终点格到中心的最大距离 + 23，四色弧与各自终点格同心
+        var hubRadius = 0;
+        for (var hc in laneEnds) {
+            if (!Object.prototype.hasOwnProperty.call(laneEnds, hc)) continue;
+            hubRadius = Math.max(hubRadius, laneEndDistance(laneEnds[hc]));
+        }
+        hubRadius += 23;
+        parts.push('<circle cx="' + BOARD_CENTER.x + '" cy="' + (BOARD_CENTER.y + 3) + '" r="' + hubRadius + '" fill="#0f172a" fill-opacity="0.06"/>');
+        parts.push('<circle cx="' + BOARD_CENTER.x + '" cy="' + BOARD_CENTER.y + '" r="' + hubRadius + '" fill="#ffffff" stroke="#cdd5e1" stroke-width="2"/>');
+        var arcs = [
+            { color: 'red', deg: -90 },
+            { color: 'blue', deg: 0 },
+            { color: 'yellow', deg: 90 },
+            { color: 'green', deg: 180 }
+        ];
+        for (var a = 0; a < arcs.length; a++) {
+            var arcR = laneEnds[arcs[a].color] ? laneEndDistance(laneEnds[arcs[a].color]) : hubRadius - 23;
+            var p1 = polarPoint(BOARD_CENTER.x, BOARD_CENTER.y, arcR, arcs[a].deg - 38);
+            var p2 = polarPoint(BOARD_CENTER.x, BOARD_CENTER.y, arcR, arcs[a].deg + 38);
+            parts.push('<path d="M' + p1.x + ' ' + p1.y + ' A' + arcR + ' ' + arcR + ' 0 0 1 ' + p2.x + ' ' + p2.y + '" fill="none"' +
+                ' stroke="' + getBoardColor(arcs[a].color) + '" stroke-opacity="0.75" stroke-width="7" stroke-linecap="round"/>');
+        }
+
+        parts.push('</svg>');
+        return parts.join('');
+    }
+
+    function drawBoardUnderlay() {
+        var main = byId('boardMain');
+        if (!main || typeof COORD === 'undefined') return;
+        var old = main.querySelectorAll('.board-underlay');
+        for (var i = 0; i < old.length; i++) {
+            if (old[i].parentNode) old[i].parentNode.removeChild(old[i]);
+        }
+        var layer = document.createElement('div');
+        layer.className = 'board-underlay';
+        layer.setAttribute('aria-hidden', 'true');
+        layer.innerHTML = buildBoardUnderlayMarkup();
+        main.insertBefore(layer, main.firstChild);
+    }
+
     function drawBoard() {
+        drawBoardUnderlay();
         if (typeof COORD !== 'undefined') {
             for (var i = 0; i < COORD.length; i++) {
                 var c = COORD[i];
@@ -855,26 +1022,15 @@
                 createBoardCell(c.top, c.left, cellColor, c.id, extraClass);
             }
         }
-        var hangars = [
-            { coords: initRedCoord, color: 'red' },
-            { coords: initBlueCoord, color: 'blue' },
-            { coords: initYellowCoord, color: 'yellow' },
-            { coords: initGreenCoord, color: 'green' }
-        ];
+        var hangars = getHangarGroups();
         for (var h = 0; h < hangars.length; h++) {
             var group = hangars[h];
             for (var j = 0; j < group.coords.length; j++) {
                 createBoardCell(group.coords[j].top, group.coords[j].left, getBoardColor(group.color));
             }
         }
-        var takeoffPositions = [
-            { top: 45, left: 678, id: 100, arrow: 'down' },
-            { top: 678, left: 896, id: 101, arrow: 'left' },
-            { top: 892, left: 258, id: 102, arrow: 'up' },
-            { top: 259, left: 45, id: 103, arrow: 'right' }
-        ];
-        for (var t = 0; t < takeoffPositions.length; t++) {
-            var tp = takeoffPositions[t];
+        for (var t = 0; t < TAKEOFF_POSITIONS.length; t++) {
+            var tp = TAKEOFF_POSITIONS[t];
             createBoardCell(tp.top, tp.left, '#333333', tp.id, 'board-cell-arrow board-cell-arrow-' + tp.arrow);
         }
         drawSuperJumpLines();

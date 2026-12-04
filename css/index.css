@@ -18,6 +18,23 @@ html, body {
     user-select: none;
 }
 
+/* 棋盘 SVG 底图（位于格子、飞跃线与棋子之下，不拦截点击） */
+.board-underlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 985px;
+    height: 985px;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.board-underlay svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
 /* 顶部 HUD 控制条 */
 .board-hud {
     position: absolute;
@@ -316,11 +333,11 @@ html, body {
     z-index: 120;
 }
 
-/* 四角状态牌 */
+/* 四角状态牌：位于机库底板外侧的上下边条，不遮挡机库与停放的棋子 */
 .corner-panel {
     position: absolute;
     width: 210px;
-    padding: 6px 8px;
+    padding: 4px 8px;
     border-radius: 10px;
     background: rgba(255, 255, 255, 0.85);
     border: 2px solid transparent;
@@ -341,13 +358,14 @@ html, body {
     background: #ffffff;
 }
 
-.corner-red { left: 736px; top: 112px; }
-.corner-blue { left: 736px; top: 808px; }
-.corner-yellow { left: 38px; top: 808px; }
-.corner-green { left: 38px; top: 112px; }
+.corner-red { left: 759px; top: 5px; }
+.corner-blue { left: 759px; top: 929px; }
+.corner-yellow { left: 17px; top: 929px; }
+.corner-green { left: 17px; top: 5px; }
 
 .corner-name {
-    font-size: 14px;
+    font-size: 13px;
+    line-height: 16px;
     font-weight: 700;
     color: #303133;
     overflow: hidden;
@@ -356,9 +374,9 @@ html, body {
 }
 
 .showdicenum {
-    height: 36px;
-    line-height: 36px;
-    font-size: 22px;
+    height: 23px;
+    line-height: 23px;
+    font-size: 20px;
     font-weight: 700;
 }
 
