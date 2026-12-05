@@ -637,23 +637,37 @@
     }
 
     /**
+     * 校验设置面板中是否至少有一个角色未被设为“无”
+     */
+    function hasActiveRoleInDOM() {
+        if (typeof document === 'undefined') return true;
+        for (var i = 0; i < COLORS.length; i++) {
+            var roleBtn = document.querySelector('#' + COLORS[i] + 'User li.bth');
+            if (roleBtn && roleBtn.getAttribute('data-role') !== 'close') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * 开始新一局
      */
     function startNewGame() {
-        clearPendingTimers();
         if (!planeOption.setTakeoffNums()) {
             showToast('请至少选择一个起飞点数！');
+            return;
+        }
+        if (!hasActiveRoleInDOM()) {
+            showToast('请至少开启一个角色（不能全部设为“无”）！');
             return;
         }
         planeOption.setPieceCount();
         planeOption.setUserList();
         syncExtraOptionsFromDOM();
 
-        if (!planeOption.hasActivePlayer()) {
-            showToast('请至少开启一个角色（不能全部设为“无”）！');
-            return;
-        }
-
+        // 校验通过后再取消旧局定时器，避免校验失败时把进行中的对局卡死
+        clearPendingTimers();
         planeOption.setFirstUser();
         gameState.phase = 'playing';
         gameState.winner = null;
@@ -1276,15 +1290,7 @@
 
         byId('begin').addEventListener('click', startNewGame);
         byId('btnApplyOnly').addEventListener('click', function () {
-            var hasActive = false;
-            for (var ra = 0; ra < COLORS.length; ra++) {
-                var activeRoleBtn = document.querySelector('#' + COLORS[ra] + 'User li.bth');
-                if (activeRoleBtn && activeRoleBtn.getAttribute('data-role') !== 'close') {
-                    hasActive = true;
-                    break;
-                }
-            }
-            if (!hasActive) {
+            if (!hasActiveRoleInDOM()) {
                 showToast('请至少开启一个角色（不能全部设为“无”）！');
                 return;
             }
