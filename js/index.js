@@ -473,6 +473,17 @@
 
         gameState.turnSubState = 'wait_pick';
         updateInteractiveState();
+
+        // 仅有一个可走棋子时自动操作，省去玩家的手动点击（先短暂高亮，让玩家看清落点）
+        var isAutoRole = user && user.roleType === 'npc_auto';
+        if (!isAutoRole && movable.length === 1) {
+            scheduleTransientTimer(function () {
+                if (gameState.phase !== 'playing' || gameState.turnSubState !== 'wait_pick') return;
+                executePieceMove(movable[0]);
+            }, 600);
+            return;
+        }
+
         // 自动角色选子统一由调度器处理，存档恢复到选子阶段时也能继续自动行动
         scheduleNpcTurnIfNeeded();
     }
