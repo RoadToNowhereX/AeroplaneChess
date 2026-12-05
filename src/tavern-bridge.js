@@ -203,16 +203,17 @@
                 }
             }
             if (typeof onCleanup === 'function') {
-                var jq = typeof $ === 'function' ? $ : root.$;
-                if (typeof jq === 'function') {
-                    try {
-                        jq(root).on('pagehide', onCleanup);
-                    } catch (_) {
-                        // 忽略
-                    }
-                }
                 if (typeof root.addEventListener === 'function') {
                     root.addEventListener('pagehide', onCleanup);
+                } else {
+                    var jq = typeof $ === 'function' ? $ : root.$;
+                    if (typeof jq === 'function') {
+                        try {
+                            jq(root).on('pagehide', onCleanup);
+                        } catch (_) {
+                            // 忽略
+                        }
+                    }
                 }
             }
         }

@@ -604,6 +604,9 @@
                 );
                 if (best) {
                     executePieceMove(best);
+                } else {
+                    // 理论上 wait_pick 一定有可走棋子；若存档异常导致无子可走，直接换人避免卡死
+                    advanceToNextUser(true);
                 }
             }, pickDelay);
         }
@@ -801,17 +804,40 @@
                 inputMode: s.settings && s.settings.inputMode,
                 cellScope: s.settings && s.settings.cellScope
             });
-            gameState.phase = s.phase || 'setup';
+            gameState.phase = s.phase === 'playing' || s.phase === 'ended' ? s.phase : 'setup';
             gameState.winner = s.winner || null;
             gameState.diceNum = s.diceNum || 1;
             gameState.sixTime = s.sixTime || 0;
             gameState.roundNumber = s.roundNumber || 1;
-            gameState.turnSubState = s.turnSubState === 'moving' || s.turnSubState === 'rolling' ? 'wait_roll' : (s.turnSubState || 'wait_roll');
-            gameState.pieces = s.pieces || { red: [], blue: [], yellow: [], green: [] };
+            // 仅保留合法的回合子状态：rolling / moving 等瞬时状态恢复后统一回到等待投骰
+            if (gameState.phase === 'ended') {
+                gameState.turnSubState = 'ended';
+            } else if (gameState.phase === 'playing') {
+                gameState.turnSubState = s.turnSubState === 'wait_pick' ? 'wait_pick' : 'wait_roll';
+            } else {
+                gameState.turnSubState = 'wait_roll';
+            }
+            // 归一化棋子结构，避免缺色或非数组的异常存档在运行时崩溃
+            var restoredPieces = s.pieces && typeof s.pieces === 'object' ? s.pieces : {};
+            gameState.pieces = {};
+            for (var pi = 0; pi < COLORS.length; pi++) {
+                gameState.pieces[COLORS[pi]] = Array.isArray(restoredPieces[COLORS[pi]]) ? restoredPieces[COLORS[pi]] : [];
+            }
             gameState.roundTracker = {
                 actedColors: (s.roundTracker && Array.isArray(s.roundTracker.actedColors)) ? s.roundTracker.actedColors : [],
                 events: (s.roundTracker && Array.isArray(s.roundTracker.events)) ? s.roundTracker.events : []
             };
+
+            // 存档中的当前行动方若已关闭或不存在，纠正为第一个可用角色，否则退回设置界面
+            if (gameState.phase === 'playing') {
+                var restoredUser = planeOption.getUser(planeOption.currentUser);
+                if (!restoredUser || restoredUser.state !== 'normal') {
+                    if (!planeOption.setFirstUser()) {
+                        resetGameStateToSetup();
+                        return;
+                    }
+                }
+            }
 
             syncDOMFromOptions();
             updateDiceFace(gameState.diceNum);
@@ -1389,12 +1415,21 @@
         });
         byId('btnJsonCopy').addEventListener('click', function () {
             var ta = byId('jsonModalTextarea');
-            ta.select();
-            try {
-                document.execCommand('copy');
-                showToast('已复制到剪贴板');
-            } catch (_) {
-                showToast('请手动复制文本框内容');
+            function fallbackCopy() {
+                ta.select();
+                try {
+                    document.execCommand('copy');
+                    showToast('已复制到剪贴板');
+                } catch (_) {
+                    showToast('请手动复制文本框内容');
+                }
+            }
+            if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                navigator.clipboard.writeText(ta.value || '').then(function () {
+                    showToast('已复制到剪贴板');
+                }, fallbackCopy);
+            } else {
+                fallbackCopy();
             }
         });
         byId('btnJsonApply').addEventListener('click', function () {
@@ -1453,10 +1488,11 @@
             byId('victoryOverlay').classList.remove('active');
         });
 
-        // 接收宿主恢复状态消息
+        // 接收宿主恢复状态消息（仅接受父窗口发来的消息，避免其他脚本伪造存档）
         root.addEventListener('message', function (event) {
             var data = event.data;
             if (!data || data.source !== 'aeroplane-chess-host') return;
+            if (event.source && root.parent && event.source !== root.parent) return;
             if (data.type === 'init_state') {
                 applyHostState(data.payload);
             }

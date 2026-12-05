@@ -269,7 +269,12 @@
             } else if (data.type === 'state_changed') {
                 bridge.saveAllData(data.payload);
             } else if (data.type === 'round_report') {
-                bridge.writeToChatInput(data.payload.text, data.payload.inputMode);
+                var reportPayload = data.payload || {};
+                if (typeof reportPayload.text !== 'string' || reportPayload.text === '') return;
+                var written = bridge.writeToChatInput(reportPayload.text, reportPayload.inputMode);
+                if (!written) {
+                    bridge.notifyInfo('飞行棋战报写入输入框失败，请检查酒馆输入框状态');
+                }
             } else if (data.type === 'turn_status') {
                 var st = data.payload || {};
                 if (badge) {
