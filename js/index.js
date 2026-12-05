@@ -10,13 +10,6 @@
         green: '#16a34a'
     };
 
-    var RUNWAY_MAP = {
-        red: { start: 61, end: 66 },
-        blue: { start: 71, end: 76 },
-        yellow: { start: 81, end: 86 },
-        green: { start: 91, end: 96 }
-    };
-
     var TURN_ARROW_MAP = {
         50: 'down',
         11: 'left',
@@ -31,13 +24,28 @@
         44: 'right', 4: 'right'
     };
 
-    // 起飞点格子（id 100-103），棋盘底图与格子绘制共用；与相邻主路径格保持 7px 以上间隙避免重叠
-    var TAKEOFF_POSITIONS = [
-        { top: 47, left: 687, id: 100, arrow: 'down' },
-        { top: 685, left: 902, id: 101, arrow: 'left' },
-        { top: 900, left: 250, id: 102, arrow: 'up' },
-        { top: 251, left: 35, id: 103, arrow: 'right' }
-    ];
+    var TAKEOFF_ARROW_MAP = {
+        red: 'down',
+        blue: 'left',
+        yellow: 'up',
+        green: 'right'
+    };
+
+    // 跑道区间与起飞点坐标统一从 RuleEngine 派生，避免棋盘绘制与走子规则各维护一份常量而漂移
+    var RUNWAY_MAP = {};
+    var TAKEOFF_POSITIONS = [];
+    for (var boardColorIdx = 0; boardColorIdx < COLORS.length; boardColorIdx++) {
+        var boardColor = COLORS[boardColorIdx];
+        var runwayBase = RuleEngine.RUNWAY_BASE[boardColor];
+        RUNWAY_MAP[boardColor] = { start: runwayBase + 1, end: runwayBase + 6 };
+        var takeoffCoord = RuleEngine.TAKEOFF_COORD[boardColor];
+        TAKEOFF_POSITIONS.push({
+            top: takeoffCoord.top,
+            left: takeoffCoord.left,
+            id: takeoffCoord.cellId,
+            arrow: TAKEOFF_ARROW_MAP[boardColor]
+        });
+    }
 
     var BOARD_SIZE = 985;
     var BOARD_CENTER = { x: 493, y: 493 };
@@ -1168,7 +1176,7 @@
                 var runwayColor = getRunwayColor(c.id);
                 var cellColor = runwayColor ? getBoardColor(runwayColor) : getBoardColor(c.color);
                 var extraClass = '';
-                if (c.id === 66 || c.id === 76 || c.id === 86 || c.id === 96) {
+                if (runwayColor && RUNWAY_MAP[runwayColor].end === c.id) {
                     extraClass = 'board-cell-flag';
                 }
                 var arrowDir = TURN_ARROW_MAP[c.id] || SUPER_JUMP_ARROW_MAP[c.id];
@@ -1551,7 +1559,7 @@
         syncDOMFromOptions();
         updateInteractiveState();
         bindEvents();
-        emitToHost('board_ready', {});
+        emitToHost('board_ready', { boardSize: BOARD_SIZE });
     }
 
     if (typeof document !== 'undefined') {

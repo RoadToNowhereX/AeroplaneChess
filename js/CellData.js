@@ -10,14 +10,24 @@
  * 黄色跑道 ID: 81-86（86为终点）
  * 绿色跑道 ID: 91-96（96为终点）
  * 待起飞点 ID: 100=红色, 101=蓝色, 102=黄色, 103=绿色
+ *
+ * 跑道 ID 区间统一从 RuleEngine.RUNWAY_BASE 派生，避免与规则层各维护一份常量。
  */
+var CellDataRuleEngine = typeof module !== 'undefined' && module.exports
+    ? require('./Rule.js')
+    : (typeof RuleEngine !== 'undefined' ? RuleEngine : null);
+if (!CellDataRuleEngine || !CellDataRuleEngine.RUNWAY_BASE) {
+    throw new Error('CellData.js 依赖 RuleEngine 的跑道配置，请先加载 Rule.js');
+}
+var CELL_RUNWAY_BASE = CellDataRuleEngine.RUNWAY_BASE;
+
 function createDefaultCellInfoData() {
     var data = {};
     var i;
     for (i = 1; i <= 52; i++) {
         data[i] = 'empty';
     }
-    var bases = [60, 70, 80, 90];
+    var bases = [CELL_RUNWAY_BASE.red, CELL_RUNWAY_BASE.blue, CELL_RUNWAY_BASE.yellow, CELL_RUNWAY_BASE.green];
     for (var b = 0; b < bases.length; b++) {
         for (i = 1; i <= 6; i++) {
             data[bases[b] + i] = 'empty';
@@ -30,7 +40,6 @@ function createDefaultCellInfoData() {
     return data;
 }
 
-var DEFAULT_CELL_INFO_DATA = createDefaultCellInfoData();
 var cellInfoData = createDefaultCellInfoData();
 
 /**
@@ -43,10 +52,10 @@ function getCellMetadataList() {
         list.push({ id: i, group: 'main', label: '主路径 #' + i });
     }
     var runwayDefs = [
-        { base: 60, group: 'red', name: '红方跑道' },
-        { base: 70, group: 'blue', name: '蓝方跑道' },
-        { base: 80, group: 'yellow', name: '黄方跑道' },
-        { base: 90, group: 'green', name: '绿方跑道' }
+        { base: CELL_RUNWAY_BASE.red, group: 'red', name: '红方跑道' },
+        { base: CELL_RUNWAY_BASE.blue, group: 'blue', name: '蓝方跑道' },
+        { base: CELL_RUNWAY_BASE.yellow, group: 'yellow', name: '黄方跑道' },
+        { base: CELL_RUNWAY_BASE.green, group: 'green', name: '绿方跑道' }
     ];
     for (var r = 0; r < runwayDefs.length; r++) {
         for (i = 1; i <= 6; i++) {

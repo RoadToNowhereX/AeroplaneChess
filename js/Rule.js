@@ -141,6 +141,106 @@
     }
 
     /**
+     * 向走棋轨迹追加一个跳跃/飞跃落点
+     */
+    function appendMoveStep(path, coordId, step, duration, flagName) {
+        var cell = COORD_MAP[coordId];
+        var stepInfo = {
+            coordId: coordId,
+            step: step,
+            top: parseInt(cell.top, 10),
+            left: parseInt(cell.left, 10),
+            duration: duration
+        };
+        if (flagName) {
+            stepInfo[flagName] = true;
+        }
+        path.push(stepInfo);
+    }
+
+    /**
+     * 收集指定格子上的敌方棋子并写入 captures，返回击落数量
+     */
+    function captureEnemiesAt(allPiecesByColor, attackerColor, coordId, captures) {
+        var hits = findAttackTargets(allPiecesByColor, attackerColor, coordId);
+        for (var i = 0; i < hits.length; i++) {
+            captures.push({ color: hits[i].color, pieceId: hits[i].id, coordId: coordId });
+        }
+        return hits.length;
+    }
+
+    /**
+     * 结算落点效果：击落、同色前跳、超级飞跃与跨跑道击落
+     * 直接修改 outcome，调用方读取最终的 step / coordId 与标志位
+     */
+    function applyLandingEffects(piece, path, outcome, allPiecesByColor) {
+        var color = piece.color;
+        var finalStep = outcome.finalStep;
+        var finalCoordId = outcome.finalCoordId;
+        var captures = outcome.captures;
+        var landedCell = COORD_MAP[finalCoordId];
+
+        // 先检查普通落点是否击落敌机
+        if (captureEnemiesAt(allPiecesByColor, color, finalCoordId, captures) > 0) {
+            outcome.stoppedByAttack = true;
+        }
+
+        // 仅在主路径（step <= 50）上触发同色跳跃/超级飞跃
+        if (finalStep > 50 || !landedCell || landedCell.color !== color || outcome.stoppedByAttack) {
+            return;
+        }
+
+        if (landedCell.super) {
+            // 先超级飞跃 (+12)
+            outcome.didSuperJump = true;
+            finalStep += 12;
+            finalCoordId = parseInt(landedCell.super, 10);
+            appendMoveStep(path, finalCoordId, finalStep, 420, 'isSuperJump');
+
+            // 飞跃跨越内圈跑道击落 + 目标格击落
+            if (captureEnemiesAt(allPiecesByColor, color, CROSS_RUNWAY_ATTACK_CELL[color], captures) > 0) {
+                outcome.stoppedByAttack = true;
+            }
+            if (captureEnemiesAt(allPiecesByColor, color, finalCoordId, captures) > 0) {
+                outcome.stoppedByAttack = true;
+            }
+
+            // 飞跃落地同色且非拐点且未被击落阻停时，再跳 +4
+            var superCell = COORD_MAP[finalCoordId];
+            if (!outcome.stoppedByAttack && superCell && superCell.color === color && !superCell.r) {
+                outcome.didJump = true;
+                finalStep += 4;
+                finalCoordId = stepToCoordId(color, finalStep);
+                appendMoveStep(path, finalCoordId, finalStep, 360, 'isJump');
+                captureEnemiesAt(allPiecesByColor, color, finalCoordId, captures);
+            }
+        } else if (!landedCell.r) {
+            // 普通同色前跳 (+4)
+            outcome.didJump = true;
+            finalStep += 4;
+            finalCoordId = stepToCoordId(color, finalStep);
+            appendMoveStep(path, finalCoordId, finalStep, 360, 'isJump');
+
+            if (captureEnemiesAt(allPiecesByColor, color, finalCoordId, captures) > 0) {
+                outcome.stoppedByAttack = true;
+            }
+            // 跳完刚好落到超级飞跃起点时继续超级飞跃
+            var jumpCell = COORD_MAP[finalCoordId];
+            if (!outcome.stoppedByAttack && jumpCell && jumpCell.super && jumpCell.color === color) {
+                outcome.didSuperJump = true;
+                finalStep += 12;
+                finalCoordId = parseInt(jumpCell.super, 10);
+                appendMoveStep(path, finalCoordId, finalStep, 420, 'isSuperJump');
+                captureEnemiesAt(allPiecesByColor, color, CROSS_RUNWAY_ATTACK_CELL[color], captures);
+                captureEnemiesAt(allPiecesByColor, color, finalCoordId, captures);
+            }
+        }
+
+        outcome.finalStep = finalStep;
+        outcome.finalCoordId = finalCoordId;
+    }
+
+    /**
      * 计算单枚棋子走棋的完整步进轨迹与战斗/跳跃结果（纯函数，不改原状态）
      */
     function simulatePieceMove(piece, diceNum, allPiecesByColor) {
@@ -184,8 +284,6 @@
         var finalCoordId = path[path.length - 1].coordId;
         var finalStep = curStep;
         var captures = [];
-        var didJump = false;
-        var didSuperJump = false;
 
         if (finalStep === 56) {
             var hangar = getHangarPosition(piece.color, piece.id);
@@ -211,123 +309,26 @@
             };
         }
 
-        // 先检查普通落点是否击落敌机
-        var directHits = findAttackTargets(allPiecesByColor, piece.color, finalCoordId);
-        var stoppedByAttack = directHits.length > 0;
-        for (var d = 0; d < directHits.length; d++) {
-            captures.push({ color: directHits[d].color, pieceId: directHits[d].id, coordId: finalCoordId });
-        }
-
-        var landedCell = COORD_MAP[finalCoordId];
-        // 仅在主路径（finalStep <= 50）上触发同色跳跃/超级飞跃
-        if (finalStep <= 50 && landedCell && landedCell.color === piece.color && !stoppedByAttack) {
-            if (landedCell.super) {
-                // 先超级飞跃 (+12)
-                didSuperJump = true;
-                var superTargetId = parseInt(landedCell.super, 10);
-                finalStep += 12;
-                finalCoordId = superTargetId;
-                var superCell = COORD_MAP[superTargetId];
-                path.push({
-                    coordId: superTargetId,
-                    step: finalStep,
-                    top: parseInt(superCell.top, 10),
-                    left: parseInt(superCell.left, 10),
-                    duration: 420,
-                    isSuperJump: true
-                });
-
-                // 飞跃跨越内圈跑道击落 + 目标格击落
-                var crossId = CROSS_RUNWAY_ATTACK_CELL[piece.color];
-                var crossHits = findAttackTargets(allPiecesByColor, piece.color, crossId);
-                var superHits = findAttackTargets(allPiecesByColor, piece.color, superTargetId);
-                for (var ch = 0; ch < crossHits.length; ch++) {
-                    captures.push({ color: crossHits[ch].color, pieceId: crossHits[ch].id, coordId: crossId });
-                    stoppedByAttack = true;
-                }
-                for (var sh = 0; sh < superHits.length; sh++) {
-                    captures.push({ color: superHits[sh].color, pieceId: superHits[sh].id, coordId: superTargetId });
-                    stoppedByAttack = true;
-                }
-
-                // 飞跃落地同色且非拐点且未被击落阻停时，再跳 +4
-                if (!stoppedByAttack && superCell && superCell.color === piece.color && !superCell.r) {
-                    didJump = true;
-                    finalStep += 4;
-                    finalCoordId = stepToCoordId(piece.color, finalStep);
-                    var jumpAfterSuperCell = COORD_MAP[finalCoordId];
-                    path.push({
-                        coordId: finalCoordId,
-                        step: finalStep,
-                        top: parseInt(jumpAfterSuperCell.top, 10),
-                        left: parseInt(jumpAfterSuperCell.left, 10),
-                        duration: 360,
-                        isJump: true
-                    });
-                    var afterJumpHits = findAttackTargets(allPiecesByColor, piece.color, finalCoordId);
-                    for (var aj = 0; aj < afterJumpHits.length; aj++) {
-                        captures.push({ color: afterJumpHits[aj].color, pieceId: afterJumpHits[aj].id, coordId: finalCoordId });
-                    }
-                }
-            } else if (!landedCell.r) {
-                // 普通同色前跳 (+4)
-                didJump = true;
-                finalStep += 4;
-                finalCoordId = stepToCoordId(piece.color, finalStep);
-                var jumpCell = COORD_MAP[finalCoordId];
-                path.push({
-                    coordId: finalCoordId,
-                    step: finalStep,
-                    top: parseInt(jumpCell.top, 10),
-                    left: parseInt(jumpCell.left, 10),
-                    duration: 360,
-                    isJump: true
-                });
-                var jumpHits = findAttackTargets(allPiecesByColor, piece.color, finalCoordId);
-                if (jumpHits.length > 0) {
-                    stoppedByAttack = true;
-                    for (var jh = 0; jh < jumpHits.length; jh++) {
-                        captures.push({ color: jumpHits[jh].color, pieceId: jumpHits[jh].id, coordId: finalCoordId });
-                    }
-                }
-                // 跳完刚好落到超级飞跃起点时继续超级飞跃
-                if (!stoppedByAttack && jumpCell && jumpCell.super && jumpCell.color === piece.color) {
-                    didSuperJump = true;
-                    var sjId = parseInt(jumpCell.super, 10);
-                    finalStep += 12;
-                    finalCoordId = sjId;
-                    var sjCell = COORD_MAP[sjId];
-                    path.push({
-                        coordId: sjId,
-                        step: finalStep,
-                        top: parseInt(sjCell.top, 10),
-                        left: parseInt(sjCell.left, 10),
-                        duration: 420,
-                        isSuperJump: true
-                    });
-                    var crossId2 = CROSS_RUNWAY_ATTACK_CELL[piece.color];
-                    var crossHits2 = findAttackTargets(allPiecesByColor, piece.color, crossId2);
-                    var superHits2 = findAttackTargets(allPiecesByColor, piece.color, sjId);
-                    for (var ch2 = 0; ch2 < crossHits2.length; ch2++) {
-                        captures.push({ color: crossHits2[ch2].color, pieceId: crossHits2[ch2].id, coordId: crossId2 });
-                    }
-                    for (var sh2 = 0; sh2 < superHits2.length; sh2++) {
-                        captures.push({ color: superHits2[sh2].color, pieceId: superHits2[sh2].id, coordId: sjId });
-                    }
-                }
-            }
-        }
+        var outcome = {
+            finalStep: finalStep,
+            finalCoordId: finalCoordId,
+            captures: captures,
+            didJump: false,
+            didSuperJump: false,
+            stoppedByAttack: false
+        };
+        applyLandingEffects(piece, path, outcome, allPiecesByColor);
 
         return {
             type: 'move',
             fromCoordId: piece.coordId,
             finalState: 'running',
-            finalCoordId: finalCoordId,
-            finalStep: finalStep,
+            finalCoordId: outcome.finalCoordId,
+            finalStep: outcome.finalStep,
             steps: path,
-            captures: captures,
-            didJump: didJump,
-            didSuperJump: didSuperJump,
+            captures: outcome.captures,
+            didJump: outcome.didJump,
+            didSuperJump: outcome.didSuperJump,
             bounced: bounced
         };
     }

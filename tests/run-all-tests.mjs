@@ -41,6 +41,8 @@ await test('Build produces self-contained single JS file without external refs o
     assert.ok(sizeBytes > 10000, 'bundle size should be non-trivial');
     assert.ok(!/href="css\//i.test(boardHtml), 'boardHtml must inline all CSS');
     assert.ok(!/src="js\//i.test(boardHtml), 'boardHtml must inline all JS');
+    assert.equal((boardHtml.match(/<style>/gi) || []).length, 1, 'boardHtml should inline exactly one style block');
+    assert.equal((boardHtml.match(/<script>/gi) || []).length, 1, 'boardHtml should inline exactly one script block');
     assert.ok(!/<\/script>/i.test(fs.readFileSync(outPath, 'utf8')), 'outer bundle JS must not contain literal </script>');
 
     // 校验生成的 JS 文件语法合法
@@ -108,6 +110,38 @@ await test('RuleEngine handles super-jump, chained jump, and cross-runway captur
     assert.equal(sim.finalCoordId, 17);
 });
 
+// 4b. 同色跳跃与超级飞跃的链式结算验证
+await test('RuleEngine chains same-color jump and super-jump in both directions', () => {
+    // 绿色：落点 5 触发超级飞跃到 17，17 非拐点再前跳 +4 到 21（step 34）
+    const greenPiece = { id: 1, color: 'green', state: 'running', coordId: 1, step: 14 };
+    const greenSim = RuleEngine.simulatePieceMove(greenPiece, 4, {
+        red: [],
+        blue: [],
+        yellow: [],
+        green: [greenPiece]
+    });
+    assert.equal(greenSim.didSuperJump, true);
+    assert.equal(greenSim.didJump, true);
+    assert.equal(greenSim.finalStep, 34);
+    assert.equal(greenSim.finalCoordId, 21);
+
+    // 红色：落点 14 同色前跳到 18，18 为超级飞跃起点再 +12 到 30
+    const redPiece = { id: 1, color: 'red', state: 'running', coordId: 10, step: 10 };
+    const redSim = RuleEngine.simulatePieceMove(redPiece, 4, {
+        red: [redPiece],
+        blue: [],
+        yellow: [],
+        green: []
+    });
+    assert.equal(redSim.didJump, true);
+    assert.equal(redSim.didSuperJump, true);
+    assert.equal(redSim.finalStep, 30);
+    assert.equal(redSim.finalCoordId, 30);
+    const lastTwoSteps = redSim.steps.slice(-2);
+    assert.equal(lastTwoSteps[0].isJump, true);
+    assert.equal(lastTwoSteps[1].isSuperJump, true);
+});
+
 // 5. 三连 6 惩罚修复验证（不回收已胜利棋子）
 await test('RuleEngine.applyTripleSixPenalty returns only ready/running pieces and keeps win pieces', () => {
     const pieces = [
@@ -135,6 +169,12 @@ await test('RuleEngine.chooseBestNpcPiece prioritizes winning or capturing moves
 
 // 7. 格子自定义文本与位置汇总战报验证
 await test('CellData & buildRoundReportText include custom cell labels in round summary', () => {
+    // 跑道 ID 应统一从 RuleEngine.RUNWAY_BASE 派生
+    const redRunwayIds = CellData.getCellMetadataList()
+        .filter((item) => item.group === 'red')
+        .map((item) => item.id);
+    assert.deepEqual(redRunwayIds, [61, 62, 63, 64, 65, 66]);
+
     const custom = CellData.applyCellInfoData({
         18: '惩罚区：真心话',
         100: '红方起飞坪'

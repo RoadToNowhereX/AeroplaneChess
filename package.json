@@ -1,0 +1,11 @@
+{
+  "name": "aeroplane-chess-tavern",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SillyTavern 酒馆助手悬浮弹窗版飞行棋",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node tests/run-all-tests.mjs",
+    "check:dist": "node scripts/build.mjs --check"
+  }
+}

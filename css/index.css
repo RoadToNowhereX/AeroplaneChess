@@ -1,4 +1,8 @@
 /* ==================== index.css (主页与棋盘样式) ==================== */
+:root {
+    --board-size: 985px;
+}
+
 html, body {
     margin: 0;
     padding: 0;
@@ -7,8 +11,8 @@ html, body {
 }
 
 .main {
-    width: 985px;
-    height: 985px;
+    width: var(--board-size);
+    height: var(--board-size);
     background-color: #f4f5f7;
     margin: 0 auto;
     position: relative;
@@ -23,8 +27,8 @@ html, body {
     position: absolute;
     top: 0;
     left: 0;
-    width: 985px;
-    height: 985px;
+    width: var(--board-size);
+    height: var(--board-size);
     z-index: 1;
     pointer-events: none;
 }

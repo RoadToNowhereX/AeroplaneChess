@@ -13,6 +13,7 @@
         var boardHtml = options.boardHtml;
         var hostWin = bridge.hostWindow;
         var hostDoc = bridge.hostDocument;
+        var boardSize = 985;
 
         function removeExistingDom() {
             var ids = [BUBBLE_ID, MODAL_ID, STYLE_ID];
@@ -56,7 +57,7 @@
             '#' + MODAL_ID + '.open { display: flex; }',
             '#' + MODAL_ID + ' .ac-modal-bar {',
             '  display: flex; align-items: center; justify-content: space-between;',
-            '  width: 100%; max-width: 985px; margin-bottom: 8px; padding: 6px 14px;',
+            '  width: 100%; margin-bottom: 8px; padding: 6px 14px;',
             '  border-radius: 12px; background: rgba(24, 28, 36, 0.92);',
             '  color: #f3f4f6; font-size: 14px; box-sizing: border-box;',
             '  box-shadow: 0 4px 16px rgba(0,0,0,0.3);',
@@ -73,7 +74,7 @@
             '  box-shadow: 0 12px 40px rgba(0,0,0,0.5);',
             '}',
             '#' + IFRAME_ID + ' {',
-            '  border: none; display: block; width: 985px; height: 985px;',
+            '  border: none; display: block;',
             '  transform-origin: top left; background: transparent;',
             '}'
         ].join('\n');
@@ -127,6 +128,8 @@
         hostDoc.body.appendChild(modal);
 
         var iframe = hostDoc.getElementById(IFRAME_ID);
+        iframe.style.width = boardSize + 'px';
+        iframe.style.height = boardSize + 'px';
         var stage = hostDoc.getElementById('ac-tavern-stage');
         var badge = hostDoc.getElementById('ac-tavern-badge');
         var barStatus = hostDoc.getElementById('ac-bar-status');
@@ -137,8 +140,8 @@
             var h = hostWin.innerHeight || 768;
             var availW = Math.max(280, w - 28);
             var availH = Math.max(280, h - 76);
-            var scale = Math.min(availW / 985, availH / 985, 1);
-            var scaledSize = Math.round(985 * scale);
+            var scale = Math.min(availW / boardSize, availH / boardSize, 1);
+            var scaledSize = Math.round(boardSize * scale);
             stage.style.width = scaledSize + 'px';
             stage.style.height = scaledSize + 'px';
             iframe.style.transform = 'scale(' + scale + ')';
@@ -265,6 +268,15 @@
             if (iframe.contentWindow && event.source && event.source !== iframe.contentWindow) return;
 
             if (data.type === 'board_ready') {
+                var readyPayload = data.payload || {};
+                if (typeof readyPayload.boardSize === 'number' && readyPayload.boardSize > 0) {
+                    boardSize = readyPayload.boardSize;
+                    iframe.style.width = boardSize + 'px';
+                    iframe.style.height = boardSize + 'px';
+                    if (modal.classList.contains('open')) {
+                        updateScale();
+                    }
+                }
                 pushSavedStateToBoard();
             } else if (data.type === 'state_changed') {
                 bridge.saveAllData(data.payload);

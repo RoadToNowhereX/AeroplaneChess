@@ -130,18 +130,6 @@ var PlaneOption = function () {
     };
 
     /**
-     * 验证是否至少有一个开启的颜色
-     */
-    this.hasActivePlayer = function () {
-        for (var i = 0; i < this.userList.length; i++) {
-            if (this.userList[i].state === 'normal') {
-                return true;
-            }
-        }
-        return false;
-    };
-
-    /**
      * 序列化配置数据
      */
     this.toJSON = function () {
