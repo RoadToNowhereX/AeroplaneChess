@@ -12,10 +12,10 @@
     };
 
     var TAKEOFF_COORD = {
-        red: { id: 0, cellId: 100, top: 45, left: 678 },
-        blue: { id: 13, cellId: 101, top: 678, left: 896 },
-        yellow: { id: 26, cellId: 102, top: 892, left: 258 },
-        green: { id: 39, cellId: 103, top: 259, left: 45 }
+        red: { id: 0, cellId: 100, top: 47, left: 687 },
+        blue: { id: 13, cellId: 101, top: 685, left: 902 },
+        yellow: { id: 26, cellId: 102, top: 900, left: 250 },
+        green: { id: 39, cellId: 103, top: 251, left: 35 }
     };
 
     var RUNWAY_BASE = {

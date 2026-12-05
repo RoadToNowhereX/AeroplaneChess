@@ -19,13 +19,13 @@ var COORD = [{
     'color': 'blue'
 }, {
     'id': 4,
-    'top': '263',
-    'left': '630',
+    'top': '258',
+    'left': '626',
     'color': 'yellow'
 }, {
     'id': 5,
-    'top': '306',
-    'left': '675',
+    'top': '313',
+    'left': '681',
     'color': 'green',
     'super': '17'
 }, {
@@ -86,13 +86,13 @@ var COORD = [{
     'color': 'yellow'
 }, {
     'id': 17,
-    'top': '633',
-    'left': '674',
+    'top': '629',
+    'left': '679',
     'color': 'green'
 }, {
     'id': 18,
-    'top': '674',
-    'left': '631',
+    'top': '680',
+    'left': '624',
     'color': 'red',
     'super': '30'
 }, {
@@ -153,13 +153,13 @@ var COORD = [{
     'color': 'green'
 }, {
     'id': 30,
-    'top': '675',
-    'left': '308',
+    'top': '680',
+    'left': '312',
     'color': 'red'
 }, {
     'id': 31,
-    'top': '631',
-    'left': '262',
+    'top': '624',
+    'left': '256',
     'color': 'blue',
     'super': '43'
 }, {
@@ -220,13 +220,13 @@ var COORD = [{
     'color': 'red'
 }, {
     'id': 43,
-    'top': '305',
-    'left': '263',
+    'top': '309',
+    'left': '258',
     'color': 'blue'
 }, {
     'id': 44,
-    'top': '262',
-    'left': '306',
+    'top': '256',
+    'left': '313',
     'color': 'yellow',
     'super': '4'
 }, {

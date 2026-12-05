@@ -101,12 +101,12 @@ html, body {
     border-color: #409eff;
 }
 
-/* 棋盘格子 */
+/* 棋盘格子：边长 50px 的方格，大于棋子(34px)，棋子落在格上时四周仍能看清格子颜色 */
 .board-cell {
     position: absolute;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
+    width: 50px;
+    height: 50px;
+    border-radius: 8px;
     z-index: 10;
     box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.2);
     border: 2px solid rgba(255, 255, 255, 0.85);
@@ -270,15 +270,17 @@ html, body {
 .slot6 .dot:nth-child(5) { align-self: end; justify-self: start; }
 .slot6 .dot:nth-child(6) { align-self: end; justify-self: end; }
 
-/* 飞机棋子 */
+/* 飞机棋子：34px，小于格子(50px)；top/left 以 50px 棋子左上角为基准，用 margin 保持居中 */
 .plane {
-    width: 50px;
-    height: 50px;
-    border-radius: 25px;
-    line-height: 50px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    line-height: 34px;
     text-align: center;
-    font-size: 30px;
+    font-size: 20px;
     position: absolute;
+    margin-top: 8px;
+    margin-left: 8px;
     z-index: 99;
     background: white;
     display: flex;
@@ -290,22 +292,22 @@ html, body {
 
 .plane::before {
     content: '♥';
-    font-size: 36px;
+    font-size: 22px;
     line-height: 1;
 }
 
 .plane-num {
     position: absolute;
-    bottom: -3px;
-    right: -3px;
-    width: 18px;
-    height: 18px;
+    bottom: -2px;
+    right: -2px;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
     background: #222;
     color: #fff;
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 700;
-    line-height: 18px;
+    line-height: 16px;
     text-align: center;
     border: 1.5px solid #fff;
     pointer-events: none;
@@ -313,7 +315,7 @@ html, body {
 
 .plane.plane-win::before {
     content: '★';
-    font-size: 28px;
+    font-size: 18px;
 }
 
 @keyframes plane-glow {

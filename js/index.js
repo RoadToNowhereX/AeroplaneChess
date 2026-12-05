@@ -31,16 +31,20 @@
         44: 'right', 4: 'right'
     };
 
-    // 起飞点格子（id 100-103），棋盘底图与格子绘制共用
+    // 起飞点格子（id 100-103），棋盘底图与格子绘制共用；与相邻主路径格保持 7px 以上间隙避免重叠
     var TAKEOFF_POSITIONS = [
-        { top: 45, left: 678, id: 100, arrow: 'down' },
-        { top: 678, left: 896, id: 101, arrow: 'left' },
-        { top: 892, left: 258, id: 102, arrow: 'up' },
-        { top: 259, left: 45, id: 103, arrow: 'right' }
+        { top: 47, left: 687, id: 100, arrow: 'down' },
+        { top: 685, left: 902, id: 101, arrow: 'left' },
+        { top: 900, left: 250, id: 102, arrow: 'up' },
+        { top: 251, left: 35, id: 103, arrow: 'right' }
     ];
 
     var BOARD_SIZE = 985;
     var BOARD_CENTER = { x: 493, y: 493 };
+    var CELL_SIZE = 50;      // 格子边长，需与 css/index.css 中 .board-cell 一致
+    var CELL_CENTER_OFFSET = 25; // 坐标(top/left) + 25 即格子中心
+    var TRACK_PAD = 4;       // 航道/跑道/起飞底座相对格子的外扩留白
+    var PAD_SIZE = CELL_SIZE + 6; // 起飞底座边长
 
     var gameState = {
         phase: 'setup',      // 'setup' | 'playing' | 'ended'
@@ -780,8 +784,8 @@
     function createBoardCell(top, left, color, id, extraClass) {
         var cell = document.createElement('div');
         cell.className = 'board-cell' + (extraClass ? ' ' + extraClass : '');
-        cell.style.top = (parseInt(top, 10) + 5) + 'px';
-        cell.style.left = (parseInt(left, 10) + 5) + 'px';
+        cell.style.top = (parseInt(top, 10) + CELL_CENTER_OFFSET - CELL_SIZE / 2) + 'px';
+        cell.style.left = (parseInt(left, 10) + CELL_CENTER_OFFSET - CELL_SIZE / 2) + 'px';
         cell.style.backgroundColor = color;
 
         if (id !== undefined) {
@@ -906,8 +910,9 @@
             if (!entry || !last) continue;
             laneEnds[color] = last;
             var laneColor = getBoardColor(color);
-            parts.push('<rect x="' + (Math.min(entry.x, last.x) - 28) + '" y="' + (Math.min(entry.y, last.y) - 28) + '"' +
-                ' width="' + (Math.abs(entry.x - last.x) + 56) + '" height="' + (Math.abs(entry.y - last.y) + 56) + '" rx="28"' +
+            var laneHalf = CELL_SIZE / 2 + TRACK_PAD;
+            parts.push('<rect x="' + (Math.min(entry.x, last.x) - laneHalf) + '" y="' + (Math.min(entry.y, last.y) - laneHalf) + '"' +
+                ' width="' + (Math.abs(entry.x - last.x) + laneHalf * 2) + '" height="' + (Math.abs(entry.y - last.y) + laneHalf * 2) + '" rx="10"' +
                 ' fill="' + laneColor + '" fill-opacity="0.18" stroke="' + laneColor + '" stroke-opacity="0.5" stroke-width="1.5"/>');
         }
 
@@ -924,8 +929,19 @@
             d += (m === 0 ? 'M' : 'L') + loop[m].p.x + ' ' + loop[m].p.y + ' ';
         }
         d += 'Z';
-        parts.push('<path d="' + d + '" fill="none" stroke="#cdd5e1" stroke-width="60" stroke-linejoin="round" stroke-linecap="round"/>');
-        parts.push('<path d="' + d + '" fill="none" stroke="#ffffff" stroke-width="56" stroke-linejoin="round" stroke-linecap="round"/>');
+        // 航道 = 沿中心连线加粗描边 + 每格同尺寸圆角方块，保证 50px 方格（含拐角）完整落在航道内
+        var trackLayers = [
+            { color: '#cdd5e1', size: CELL_SIZE + TRACK_PAD * 2 + 4, radius: 12 },
+            { color: '#ffffff', size: CELL_SIZE + TRACK_PAD * 2, radius: 10 }
+        ];
+        for (var tl = 0; tl < trackLayers.length; tl++) {
+            var layer = trackLayers[tl];
+            parts.push('<path d="' + d + '" fill="none" stroke="' + layer.color + '" stroke-width="' + layer.size + '" stroke-linejoin="round" stroke-linecap="round"/>');
+            for (var lp = 0; lp < loop.length; lp++) {
+                parts.push('<rect x="' + (loop[lp].p.x - layer.size / 2) + '" y="' + (loop[lp].p.y - layer.size / 2) + '"' +
+                    ' width="' + layer.size + '" height="' + layer.size + '" rx="' + layer.radius + '" fill="' + layer.color + '"/>');
+            }
+        }
 
         // 四角机库底板
         var hangars = getHangarGroups();
@@ -956,10 +972,11 @@
                 ' fill="none" stroke="' + plateColor + '" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="6 6"/>');
         }
 
-        // 起飞点底座
+        // 起飞点底座：圆角方座，完整包住起飞方格
         for (var tp = 0; tp < TAKEOFF_POSITIONS.length; tp++) {
             var pad = getCellCenter(TAKEOFF_POSITIONS[tp]);
-            parts.push('<circle cx="' + pad.x + '" cy="' + pad.y + '" r="26"' +
+            parts.push('<rect x="' + (pad.x - PAD_SIZE / 2) + '" y="' + (pad.y - PAD_SIZE / 2) + '"' +
+                ' width="' + PAD_SIZE + '" height="' + PAD_SIZE + '" rx="10"' +
                 ' fill="#111827" fill-opacity="0.07" stroke="#111827" stroke-opacity="0.28" stroke-width="1.5" stroke-dasharray="5 5"/>');
         }
 
