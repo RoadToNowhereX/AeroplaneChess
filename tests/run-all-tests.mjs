@@ -246,7 +246,37 @@ await test('TavernBridge persists chat/global vars and writes/appends to #send_t
     assert.equal(slashCalls[0], '/setinput A \\| B');
 });
 
-// 9. 打包后单文件脚本在模拟 SillyTavern 宿主中的完整挂载与清理生命周期测试
+// 9. 格子文本按聊天独立：chat 作用域不得回落到全局格子数据
+await test('TavernBridge isolates chat-scoped cell data from global cell data', () => {
+    const store = {
+        chat: {},
+        global: {
+            aeroplaneChessCellScope: 'chat',
+            aeroplaneChessCellData: { 5: '全局顺风区' }
+        }
+    };
+    const bridge = TavernBridge.createTavernBridge({
+        hostWindow: {
+            localStorage: { getItem: () => null, setItem: () => {} },
+            document: { getElementById: () => null, querySelector: () => null }
+        },
+        getVariables({ type }) { return store[type]; },
+        insertOrAssignVariables(patch, { type }) { Object.assign(store[type], patch); },
+        replaceVariables(obj, { type }) { store[type] = obj; }
+    });
+
+    assert.equal(bridge.loadAllData().cellInfoData, null, 'chat scope must not inherit global cell data');
+
+    bridge.saveAllData({ cellInfoData: { 7: '本聊天专属事件' }, cellScope: 'chat' });
+    assert.deepEqual(store.chat.aeroplaneChessCellData, { 7: '本聊天专属事件' });
+    assert.deepEqual(store.global.aeroplaneChessCellData, { 5: '全局顺风区' }, 'chat scope must not overwrite global cells');
+    assert.deepEqual(bridge.loadAllData().cellInfoData, { 7: '本聊天专属事件' });
+
+    store.global.aeroplaneChessCellScope = 'global';
+    assert.deepEqual(bridge.loadAllData().cellInfoData, { 5: '全局顺风区' }, 'global scope should still read global cells');
+});
+
+// 10. 打包后单文件脚本在模拟 SillyTavern 宿主中的完整挂载与清理生命周期测试
 await test('Bundled single JS file mounts bubble/modal onto window.parent, scales, relays messages, and cleans up on pagehide', () => {
     const bundleCode = fs.readFileSync(path.join(projectRoot, 'dist/aeroplane-chess-tavern.js'), 'utf8');
 
@@ -455,7 +485,7 @@ await test('Bundled single JS file mounts bubble/modal onto window.parent, scale
     assert.equal(idRegistry.get('ac-tavern-modal'), undefined, 'modal must be removed on pagehide');
 });
 
-// 10. 真实执行打包内联的棋盘前端代码，验证开局 -> 玩家操作 -> 自动角色走完一轮 -> 触发 round_report
+// 11. 真实执行打包内联的棋盘前端代码，验证开局 -> 玩家操作 -> 自动角色走完一轮 -> 触发 round_report
 await test('Inline board script runs full round (player + npc_auto) and emits round_report upon returning to player', async () => {
     const { boardHtml } = buildSingleFileBundle();
     const scriptMatch = boardHtml.match(/<script>([\s\S]*?)<\/script>/i);
@@ -711,6 +741,19 @@ await test('Inline board script runs full round (player + npc_auto) and emits ro
     assert.ok(reportMsg, 'round_report must be emitted when round returns to player');
     assert.match(reportMsg.payload.text, /第 1 轮战报 · 轮到 勇者\(红方\) 行动/);
     assert.match(reportMsg.payload.text, /史莱姆\(蓝方\)：1号机：待起飞点\(#101\)【蓝方起飞台】/);
+
+    // 性能回归：棋子节点应复用而非整体重建，状态持久化不应反复携带整份格子数据
+    assert.ok(elMap.get('boardMain').children.includes(redPlane1), 'piece DOM node should be reused across moves');
+    const stateChangeMsgs = postedMessages.filter(m => m.type === 'state_changed');
+    assert.ok(stateChangeMsgs.length <= 3, 'each action should persist at most once');
+    assert.ok('cellInfoData' in stateChangeMsgs[0].payload, 'first persist should carry cell data');
+    assert.ok(stateChangeMsgs.slice(1).every(m => !('cellInfoData' in m.payload)), 'unchanged cell text must not be rewritten on every action');
+
+    // 回归：对局中途把蓝方改为“无”，不得残留不可见棋子（否则仍会被击落并写入战报）
+    setupRoleGroup('blueUser', 'close');
+    elMap.get('btnApplyOnly').click();
+    const snapAfterClose = boardSandbox.AeroplaneGame.buildStateSnapshot();
+    assert.equal(snapAfterClose.pieces.blue.length, 0, 'closed player pieces must be cleared');
 });
 
 console.log(`\nAll ${passed} tests passed!`);

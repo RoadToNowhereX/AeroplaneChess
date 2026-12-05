@@ -8,6 +8,7 @@
     var CELL_SCOPE_KEY = 'aeroplaneChessCellScope';
     var FALLBACK_CHAT_KEY = 'ac_tavern_fallback_chat_state';
     var FALLBACK_CELL_KEY = 'ac_tavern_fallback_cell_data';
+    var FALLBACK_CHAT_CELL_KEY = 'ac_tavern_fallback_chat_cell_data';
 
     function getHostWindow(customWin) {
         if (customWin) return customWin;
@@ -25,6 +26,7 @@
         deps = deps || {};
         var hostWin = getHostWindow(deps.hostWindow);
         var hostDoc = hostWin.document;
+        var lastSavedScope = null;
 
         var api = {
             getVariables: deps.getVariables || (typeof getVariables === 'function' ? getVariables : null),
@@ -115,11 +117,13 @@
                 'global';
 
             var cellData = null;
-            if (scope === 'chat' && chatVars && chatVars[CELL_DATA_KEY]) {
-                cellData = chatVars[CELL_DATA_KEY];
+            if (scope === 'chat') {
+                // 聊天独立模式绝不回落到全局数据，新聊天从默认空文本开始
+                cellData = (chatVars && chatVars[CELL_DATA_KEY]) || readStorage(FALLBACK_CHAT_CELL_KEY);
             } else if (globalVars && globalVars[CELL_DATA_KEY]) {
                 cellData = globalVars[CELL_DATA_KEY];
             } else if (chatVars && chatVars[CELL_DATA_KEY]) {
+                // 兼容旧版本将格子文本写在聊天变量中的存档
                 cellData = chatVars[CELL_DATA_KEY];
             } else {
                 cellData = readStorage(FALLBACK_CELL_KEY);
@@ -140,10 +144,15 @@
                 }
             }
             var scope = payload.cellScope === 'chat' ? 'chat' : 'global';
-            safeSetVar('global', CELL_SCOPE_KEY, scope);
+            // 作用域是全局设置，未变化时无需每次走子都重复写入
+            if (lastSavedScope !== scope) {
+                if (safeSetVar('global', CELL_SCOPE_KEY, scope)) {
+                    lastSavedScope = scope;
+                }
+            }
             if (payload.cellInfoData) {
                 if (!safeSetVar(scope, CELL_DATA_KEY, payload.cellInfoData)) {
-                    writeStorage(FALLBACK_CELL_KEY, payload.cellInfoData);
+                    writeStorage(scope === 'chat' ? FALLBACK_CHAT_CELL_KEY : FALLBACK_CELL_KEY, payload.cellInfoData);
                 }
             }
         }

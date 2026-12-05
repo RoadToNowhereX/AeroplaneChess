@@ -66,6 +66,9 @@
     var activeEditCellId = null;
     var currentCellFilter = 'all';
     var tavernNamesContext = null;
+    var cellDataDirty = false;
+    var lastPersistedCellScope = null;
+    var planeElementMap = {};
 
     function byId(id) {
         return document.getElementById(id);
@@ -154,11 +157,17 @@
     }
 
     function persistStateToHost() {
-        emitToHost('state_changed', {
+        var payload = {
             state: buildStateSnapshot(),
-            cellInfoData: exportCustomCellInfo(false),
             cellScope: planeOption.cellScope
-        });
+        };
+        // 仅在格子文本变动或存储作用域切换时携带整份格子数据，避免每次走子都整体重写
+        if (cellDataDirty || lastPersistedCellScope !== planeOption.cellScope) {
+            payload.cellInfoData = exportCustomCellInfo(false);
+            cellDataDirty = false;
+            lastPersistedCellScope = planeOption.cellScope;
+        }
+        emitToHost('state_changed', payload);
     }
 
     /**
@@ -182,16 +191,27 @@
         return false;
     }
 
+    function createPlaneElement(piece) {
+        var el = document.createElement('div');
+        el.className = 'plane';
+        el.setAttribute('data-color', piece.color);
+        el.setAttribute('data-piece-id', String(piece.id));
+        el.style.border = '2px solid #ddd';
+        el.style.boxShadow = '0 0 4px rgba(0,0,0,0.4)';
+
+        var numBadge = document.createElement('span');
+        numBadge.className = 'plane-num';
+        numBadge.textContent = String(piece.id);
+        el.appendChild(numBadge);
+        return el;
+    }
+
     /**
-     * 查找或创建棋盘上的全部棋子 DOM，并同步位置、徽标和堆叠偏移
+     * 同步棋盘全部棋子：复用已有节点，仅更新位置/状态与堆叠偏移，避免每次落子全量重建 DOM
      */
     function syncPiecesDOM() {
         var main = byId('boardMain');
         if (!main) return;
-        var existing = main.querySelectorAll('.plane');
-        for (var i = 0; i < existing.length; i++) {
-            existing[i].parentNode.removeChild(existing[i]);
-        }
 
         // 计算位置重叠计数用于微调视觉偏移
         var posGroups = {};
@@ -209,32 +229,45 @@
             }
         }
 
+        var aliveKeys = {};
         for (var k in posGroups) {
             if (!Object.prototype.hasOwnProperty.call(posGroups, k)) continue;
             var group = posGroups[k];
             for (var g = 0; g < group.length; g++) {
                 var item = group[g];
                 var piece = item.piece;
+                var elementKey = piece.color + '-' + piece.id;
+                aliveKeys[elementKey] = true;
+
+                var el = planeElementMap[elementKey];
+                if (!el) {
+                    el = createPlaneElement(piece);
+                    planeElementMap[elementKey] = el;
+                }
+
                 var offset = group.length > 1 ? (g - (group.length - 1) / 2) * 5 : 0;
-                var el = document.createElement('div');
                 el.className = 'plane' + (piece.state === 'win' ? ' plane-win' : '');
-                el.setAttribute('data-color', piece.color);
-                el.setAttribute('data-piece-id', String(piece.id));
                 el.setAttribute('data-state', piece.state);
+                el.removeAttribute('data-movable');
+                el.style.transition = '';
                 el.style.top = (item.basePos.top + offset) + 'px';
                 el.style.left = (item.basePos.left + offset) + 'px';
                 el.style.color = PIECE_HEART_COLOR[piece.color] || piece.color;
-                el.style.border = '2px solid #ddd';
-                el.style.boxShadow = '0 0 4px rgba(0,0,0,0.4)';
                 el.title = planeOption.getDisplayName(piece.color) + ' ' + piece.id + '号机';
 
-                var numBadge = document.createElement('span');
-                numBadge.className = 'plane-num';
-                numBadge.textContent = String(piece.id);
-                el.appendChild(numBadge);
-
-                main.appendChild(el);
+                if (el.parentNode !== main) {
+                    main.appendChild(el);
+                }
             }
+        }
+
+        // 移除已关闭颜色或已减少的棋子节点
+        for (var mapKey in planeElementMap) {
+            if (!Object.prototype.hasOwnProperty.call(planeElementMap, mapKey)) continue;
+            if (aliveKeys[mapKey]) continue;
+            var stale = planeElementMap[mapKey];
+            if (stale.parentNode) stale.parentNode.removeChild(stale);
+            delete planeElementMap[mapKey];
         }
     }
 
@@ -537,7 +570,6 @@
         }
 
         gameState.sixTime = 0;
-        persistStateToHost();
         advanceToNextUser(true);
     }
 
@@ -785,11 +817,13 @@
             applyCellInfoData(payload.cellInfoData);
             refreshBoardCellIndicators();
             renderCellEditorList();
+            cellDataDirty = false;
         } else if (Object.prototype.hasOwnProperty.call(payload, 'cellInfoData')) {
             // 新聊天没有任何格子数据时回退默认值，避免沿用旧聊天的自定义文本
             applyCellInfoData(null);
             refreshBoardCellIndicators();
             renderCellEditorList();
+            cellDataDirty = false;
         }
         if (payload.state && payload.state.version === 1) {
             var s = payload.state;
@@ -804,6 +838,7 @@
                 inputMode: s.settings && s.settings.inputMode,
                 cellScope: s.settings && s.settings.cellScope
             });
+            lastPersistedCellScope = planeOption.cellScope;
             gameState.phase = s.phase === 'playing' || s.phase === 'ended' ? s.phase : 'setup';
             gameState.winner = s.winner || null;
             gameState.diceNum = s.diceNum || 1;
@@ -821,7 +856,11 @@
             var restoredPieces = s.pieces && typeof s.pieces === 'object' ? s.pieces : {};
             gameState.pieces = {};
             for (var pi = 0; pi < COLORS.length; pi++) {
-                gameState.pieces[COLORS[pi]] = Array.isArray(restoredPieces[COLORS[pi]]) ? restoredPieces[COLORS[pi]] : [];
+                var restoredColor = COLORS[pi];
+                var restoredColorUser = planeOption.getUser(restoredColor);
+                var restoredList = Array.isArray(restoredPieces[restoredColor]) ? restoredPieces[restoredColor] : [];
+                // 已关闭的颜色不带入棋子，避免旧存档中的残留棋子仍可被击落
+                gameState.pieces[restoredColor] = (restoredColorUser && restoredColorUser.state !== 'close') ? restoredList : [];
             }
             gameState.roundTracker = {
                 actedColors: (s.roundTracker && Array.isArray(s.roundTracker.actedColors)) ? s.roundTracker.actedColors : [],
@@ -1208,6 +1247,7 @@
                 return function (e) {
                     var v = e.target.value.trim();
                     cellInfoData[cid] = v === '' ? 'empty' : e.target.value;
+                    cellDataDirty = true;
                     refreshBoardCellIndicators();
                 };
             })(item.id));
@@ -1322,11 +1362,15 @@
             }
             planeOption.setUserList();
             syncExtraOptionsFromDOM();
-            // 若对局中途启用了此前关闭的颜色，补齐其棋子；若关闭了当前行动方，则切到下家
+            // 若对局中途启用了此前关闭的颜色，补齐其棋子；关闭的颜色清空残留棋子，
+            // 否则不可见的棋子在棋盘上仍会被当作可击落目标并写入战报
             for (var cIdx = 0; cIdx < COLORS.length; cIdx++) {
                 var c = COLORS[cIdx];
                 var u = planeOption.getUser(c);
-                if (u && u.state === 'normal' && (!gameState.pieces[c] || gameState.pieces[c].length === 0)) {
+                if (!u) continue;
+                if (u.state === 'close') {
+                    gameState.pieces[c] = [];
+                } else if (u.state === 'normal' && (!gameState.pieces[c] || gameState.pieces[c].length === 0)) {
                     gameState.pieces[c] = [];
                     for (var pid = 1; pid <= planeOption.pieceCount; pid++) {
                         gameState.pieces[c].push({ id: pid, color: c, state: 'unready', coordId: 0, step: 0 });
@@ -1393,6 +1437,7 @@
         });
         byId('btnResetCells').addEventListener('click', function () {
             cellInfoData = createDefaultCellInfoData();
+            cellDataDirty = true;
             refreshBoardCellIndicators();
             renderCellEditorList();
             persistStateToHost();
@@ -1436,6 +1481,7 @@
             try {
                 var parsed = JSON.parse(byId('jsonModalTextarea').value || '{}');
                 applyCellInfoData(parsed);
+                cellDataDirty = true;
                 refreshBoardCellIndicators();
                 renderCellEditorList();
                 persistStateToHost();
@@ -1468,6 +1514,7 @@
             if (activeEditCellId === null) return;
             var v = byId('cellModalTextarea').value.trim();
             cellInfoData[activeEditCellId] = v === '' ? 'empty' : byId('cellModalTextarea').value;
+            cellDataDirty = true;
             byId('cellModalContent').textContent = cellInfoData[activeEditCellId];
             byId('cellModalContent').style.display = 'block';
             byId('cellModalFooter').style.display = 'block';
