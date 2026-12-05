@@ -62,6 +62,7 @@
 
     var npcTimerId = null;
     var toastTimerId = null;
+    var transientTimerIds = [];
     var activeEditCellId = null;
     var currentCellFilter = 'all';
     var tavernNamesContext = null;
@@ -79,6 +80,33 @@
         toastTimerId = setTimeout(function () {
             el.classList.remove('show');
         }, 2600);
+    }
+
+    /**
+     * 统一管理会对局产生副作用的短时定时器（投骰、走棋步进、回合切换等），
+     * 便于开新局 / 切换聊天 / 恢复存档时一次性取消，避免旧局回调污染新局。
+     */
+    function scheduleTransientTimer(fn, ms) {
+        var id = setTimeout(function () {
+            var idx = transientTimerIds.indexOf(id);
+            if (idx !== -1) transientTimerIds.splice(idx, 1);
+            fn();
+        }, ms);
+        transientTimerIds.push(id);
+        return id;
+    }
+
+    function clearPendingTimers() {
+        for (var i = 0; i < transientTimerIds.length; i++) {
+            clearTimeout(transientTimerIds[i]);
+        }
+        transientTimerIds = [];
+        if (npcTimerId) {
+            clearTimeout(npcTimerId);
+            npcTimerId = null;
+        }
+        var diceEl = byId('dice');
+        if (diceEl) diceEl.classList.remove('dice-rolling');
     }
 
     /**
@@ -342,7 +370,7 @@
         var isFast = curUser && curUser.roleType === 'npc_auto' && planeOption.fastNpc;
         var delay = isFast ? 180 : 480;
 
-        setTimeout(function () {
+        scheduleTransientTimer(function () {
             if (gameState.phase !== 'playing') return;
             if (diceEl) diceEl.classList.remove('dice-rolling');
             var rolled = Math.floor(Math.random() * 6) + 1;
@@ -356,15 +384,6 @@
         if (gameState.roundTracker.actedColors.indexOf(color) === -1) {
             gameState.roundTracker.actedColors.push(color);
         }
-    }
-
-    function hasOtherColorActed(nextColor) {
-        for (var i = 0; i < gameState.roundTracker.actedColors.length; i++) {
-            if (gameState.roundTracker.actedColors[i] !== nextColor) {
-                return true;
-            }
-        }
-        return false;
     }
 
     function appendRoundEvent(text) {
@@ -393,7 +412,7 @@
             syncPiecesDOM();
             markColorActed(color);
             persistStateToHost();
-            setTimeout(function () { advanceToNextUser(true); }, 550);
+            scheduleTransientTimer(function () { advanceToNextUser(true); }, 550);
             return;
         }
 
@@ -407,28 +426,14 @@
             }
             persistStateToHost();
             var skipDelay = (user && user.roleType === 'npc_auto' && planeOption.fastNpc) ? 250 : 750;
-            setTimeout(function () { advanceToNextUser(true); }, skipDelay);
+            scheduleTransientTimer(function () { advanceToNextUser(true); }, skipDelay);
             return;
         }
 
         gameState.turnSubState = 'wait_pick';
         updateInteractiveState();
-
-        if (user && user.roleType === 'npc_auto') {
-            var pickDelay = planeOption.fastNpc ? 160 : 450;
-            npcTimerId = setTimeout(function () {
-                if (gameState.phase !== 'playing' || gameState.turnSubState !== 'wait_pick') return;
-                var best = RuleEngine.chooseBestNpcPiece(
-                    gameState.pieces[color],
-                    rolled,
-                    planeOption.takeoffNums,
-                    gameState.pieces
-                );
-                if (best) {
-                    executePieceMove(best);
-                }
-            }, pickDelay);
-        }
+        // 自动角色选子统一由调度器处理，存档恢复到选子阶段时也能继续自动行动
+        scheduleNpcTurnIfNeeded();
     }
 
     /**
@@ -458,7 +463,7 @@
                 pieceEl.style.top = stepInfo.top + 'px';
                 pieceEl.style.left = stepInfo.left + 'px';
             }
-            setTimeout(function () {
+            scheduleTransientTimer(function () {
                 runStep(index + 1);
             }, duration + 20);
         }
@@ -555,8 +560,8 @@
         gameState.sixTime = 0;
         gameState.turnSubState = 'wait_roll';
 
-        // 当轮次回到“玩家本人”（且本轮至少有其他角色行动过）时触发位置汇报
-        if (allowRoundReport && isReportAnchorColor(nextColor) && hasOtherColorActed(nextColor)) {
+        // 本轮已有任意角色行动过，回到汇报锚点即算完成一轮；单人模式同样递增轮次并生成战报
+        if (allowRoundReport && isReportAnchorColor(nextColor) && gameState.roundTracker.actedColors.length > 0) {
             emitRoundReport(false);
             gameState.roundNumber += 1;
             gameState.roundTracker = { actedColors: [], events: [] };
@@ -572,13 +577,35 @@
             clearTimeout(npcTimerId);
             npcTimerId = null;
         }
-        if (gameState.phase !== 'playing' || gameState.turnSubState !== 'wait_roll') return;
+        if (gameState.phase !== 'playing') return;
         var curUser = planeOption.getUser(planeOption.currentUser);
-        if (curUser && curUser.roleType === 'npc_auto') {
+        if (!curUser || curUser.roleType !== 'npc_auto') return;
+
+        if (gameState.turnSubState === 'wait_roll') {
             var waitMs = planeOption.fastNpc ? 220 : 600;
             npcTimerId = setTimeout(function () {
+                npcTimerId = null;
                 triggerDiceRoll();
             }, waitMs);
+            return;
+        }
+
+        // 存档恢复到“已投骰待选子”阶段时，补上自动选子，避免对局卡住
+        if (gameState.turnSubState === 'wait_pick') {
+            var pickDelay = planeOption.fastNpc ? 160 : 450;
+            npcTimerId = setTimeout(function () {
+                npcTimerId = null;
+                if (gameState.phase !== 'playing' || gameState.turnSubState !== 'wait_pick') return;
+                var best = RuleEngine.chooseBestNpcPiece(
+                    gameState.pieces[planeOption.currentUser] || [],
+                    gameState.diceNum,
+                    planeOption.takeoffNums,
+                    gameState.pieces
+                );
+                if (best) {
+                    executePieceMove(best);
+                }
+            }, pickDelay);
         }
     }
 
@@ -613,10 +640,7 @@
      * 开始新一局
      */
     function startNewGame() {
-        if (npcTimerId) {
-            clearTimeout(npcTimerId);
-            npcTimerId = null;
-        }
+        clearPendingTimers();
         if (!planeOption.setTakeoffNums()) {
             showToast('请至少选择一个起飞点数！');
             return;
@@ -703,6 +727,34 @@
     }
 
     /**
+     * 切换聊天等场景下没有存档时，重置内存中的对局，避免旧对局继续运行并写入新聊天
+     */
+    function resetGameStateToSetup() {
+        clearPendingTimers();
+        gameState.phase = 'setup';
+        gameState.winner = null;
+        gameState.diceNum = 1;
+        gameState.sixTime = 0;
+        gameState.roundNumber = 1;
+        gameState.turnSubState = 'wait_roll';
+        gameState.pieces = { red: [], blue: [], yellow: [], green: [] };
+        gameState.roundTracker = { actedColors: [], events: [] };
+
+        var victory = byId('victoryOverlay');
+        if (victory) victory.classList.remove('active');
+        var panel = byId('optionPanel');
+        if (panel) panel.style.display = 'flex';
+        var closeBtn = byId('btnCloseOption');
+        if (closeBtn) closeBtn.style.display = 'none';
+        var applyBtn = byId('btnApplyOnly');
+        if (applyBtn) applyBtn.style.display = 'none';
+
+        syncPiecesDOM();
+        updateDiceFace(1);
+        updateInteractiveState();
+    }
+
+    /**
      * 从宿主存档恢复对局与格子数据
      */
     function applyHostState(payload) {
@@ -716,9 +768,15 @@
             applyCellInfoData(payload.cellInfoData);
             refreshBoardCellIndicators();
             renderCellEditorList();
+        } else if (Object.prototype.hasOwnProperty.call(payload, 'cellInfoData')) {
+            // 新聊天没有任何格子数据时回退默认值，避免沿用旧聊天的自定义文本
+            applyCellInfoData(null);
+            refreshBoardCellIndicators();
+            renderCellEditorList();
         }
         if (payload.state && payload.state.version === 1) {
             var s = payload.state;
+            clearPendingTimers();
             planeOption.fromJSON({
                 userList: s.players,
                 currentUser: s.currentUser,
@@ -758,6 +816,8 @@
                 byId('optionPanel').style.display = 'flex';
                 updateInteractiveState();
             }
+        } else {
+            resetGameStateToSetup();
         }
     }
 
@@ -1216,6 +1276,18 @@
 
         byId('begin').addEventListener('click', startNewGame);
         byId('btnApplyOnly').addEventListener('click', function () {
+            var hasActive = false;
+            for (var ra = 0; ra < COLORS.length; ra++) {
+                var activeRoleBtn = document.querySelector('#' + COLORS[ra] + 'User li.bth');
+                if (activeRoleBtn && activeRoleBtn.getAttribute('data-role') !== 'close') {
+                    hasActive = true;
+                    break;
+                }
+            }
+            if (!hasActive) {
+                showToast('请至少开启一个角色（不能全部设为“无”）！');
+                return;
+            }
             planeOption.setUserList();
             syncExtraOptionsFromDOM();
             // 若对局中途启用了此前关闭的颜色，补齐其棋子；若关闭了当前行动方，则切到下家
