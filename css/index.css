@@ -8,18 +8,43 @@ html, body {
     padding: 0;
     background: transparent;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    overflow-x: hidden;
+}
+
+/* 页面纵向布局：HUD 固定高度，棋盘按视口等比缩放，移动端操作条随内容排列 */
+.app {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+}
+
+/* 棋盘可视窗口：宽高由脚本按缩放比例设置，内部 .main 用 transform 缩放 */
+.board-viewport {
+    position: relative;
+    width: var(--board-size);
+    height: var(--board-size);
+    max-width: 100%;
 }
 
 .main {
     width: var(--board-size);
     height: var(--board-size);
     background-color: #f4f5f7;
-    margin: 0 auto;
+    margin: 0;
     position: relative;
     border-radius: 14px;
     overflow: hidden;
     box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
     user-select: none;
+    transform-origin: top left;
 }
 
 /* 棋盘 SVG 底图（位于格子、飞跃线与棋子之下，不拦截点击） */
@@ -41,12 +66,9 @@ html, body {
 
 /* 顶部 HUD 控制条 */
 .board-hud {
-    position: absolute;
-    top: 8px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 520px;
-    height: 36px;
+    position: relative;
+    width: min(520px, 100%);
+    min-height: 36px;
     background: rgba(255, 255, 255, 0.92);
     border: 1px solid #dcdfe6;
     border-radius: 18px;
@@ -54,9 +76,11 @@ html, body {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 10px;
     padding: 0 12px;
     z-index: 200;
     box-sizing: border-box;
+    flex-shrink: 0;
 }
 
 .hud-left {
@@ -391,13 +415,14 @@ html, body {
 .sdnyellow { color: #f59e0b; }
 .sdngreen { color: #16a34a; }
 
-/* 设置与开局弹窗 */
+/* 设置与开局弹窗：独立于棋盘缩放，固定居中显示 */
 .option {
-    width: 720px;
-    height: 790px;
-    position: absolute;
-    top: 96px;
-    left: 132px;
+    width: min(720px, calc(100vw - 16px));
+    height: min(790px, calc(100vh - 16px));
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
     border-radius: 14px;
     z-index: 9999;
     background: rgba(24, 28, 36, 0.94);
@@ -407,6 +432,13 @@ html, body {
     flex-direction: column;
     overflow: hidden;
     backdrop-filter: blur(8px);
+    box-sizing: border-box;
+}
+
+@supports (height: 100dvh) {
+    .option {
+        height: min(790px, calc(100dvh - 16px));
+    }
 }
 
 .option-tabs {
@@ -455,6 +487,7 @@ html, body {
 .option-tab-body {
     display: none;
     flex: 1;
+    min-height: 0;
     padding: 20px 26px;
     overflow-y: auto;
     box-sizing: border-box;
@@ -900,12 +933,14 @@ html, body {
 /* 胜利浮层 */
 .victory-overlay {
     display: none;
-    position: absolute;
+    position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.55);
     z-index: 9500;
     align-items: center;
     justify-content: center;
+    padding: 16px;
+    box-sizing: border-box;
 }
 
 .victory-overlay.active {
@@ -918,7 +953,8 @@ html, body {
     border-radius: 16px;
     padding: 28px 36px;
     text-align: center;
-    max-width: 420px;
+    width: min(420px, 100%);
+    box-sizing: border-box;
     box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
 }
 
@@ -955,8 +991,8 @@ html, body {
 
 /* 非阻塞 Toast */
 .board-toast {
-    position: absolute;
-    bottom: 24px;
+    position: fixed;
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
     left: 50%;
     transform: translateX(-50%) translateY(14px);
     background: rgba(17, 24, 39, 0.9);
@@ -968,9 +1004,227 @@ html, body {
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.2s, transform 0.2s;
+    max-width: calc(100vw - 32px);
+    box-sizing: border-box;
+    text-align: center;
 }
 
 .board-toast.show {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
 }
+
+/* ==================== 移动端 / 窄屏适配 ==================== */
+@media (max-width: 720px) {
+    .app {
+        gap: 6px;
+        padding: 6px;
+        padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .board-hud {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 6px 8px;
+        border-radius: 12px;
+    }
+
+    .hud-left {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .hud-turn {
+        max-width: none;
+        flex: 1;
+        text-align: right;
+    }
+
+    .hud-actions {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+    }
+
+    .hud-btn {
+        width: 100%;
+        padding: 8px 4px;
+        font-size: 12px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* 设置弹窗铺满可用空间，内部控件纵向堆叠 */
+    .option {
+        width: calc(100vw - 12px);
+        height: calc(100vh - 12px);
+    }
+
+    @supports (height: 100dvh) {
+        .option {
+            height: calc(100dvh - 12px);
+        }
+    }
+
+    .option-tabs {
+        height: auto;
+        padding: 0 6px;
+        gap: 2px;
+    }
+
+    .option-tab {
+        flex: 1 1 auto;
+        padding: 10px 6px;
+        font-size: 14px;
+    }
+
+    .option-close-btn {
+        flex: 0 0 auto;
+        margin-left: 4px;
+    }
+
+    .option-tab-body {
+        padding: 12px 10px 16px;
+    }
+
+    .option-section-head {
+        font-size: 13px;
+        gap: 8px;
+    }
+
+    .player-row {
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 8px;
+    }
+
+    .line-circle {
+        width: 28px;
+        height: 28px;
+    }
+
+    .name-input {
+        flex: 1 1 calc(100% - 40px);
+        min-width: 0;
+        height: 34px;
+    }
+
+    .role-group {
+        width: 100%;
+    }
+
+    .role-btn {
+        flex: 1;
+        width: auto;
+        height: 34px;
+        line-height: 34px;
+        font-size: 12px;
+    }
+
+    .config-row {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .option-cl {
+        width: 100%;
+    }
+
+    .option-controls {
+        width: 100%;
+    }
+
+    .qifei-checkbox span,
+    .piece-radio span {
+        width: 38px;
+        height: 36px;
+        line-height: 36px;
+    }
+
+    .opt-select {
+        flex: 1 1 100%;
+        min-height: 34px;
+    }
+
+    .option-footer {
+        flex-direction: column;
+        gap: 8px;
+        padding-top: 12px;
+    }
+
+    .option-begin {
+        width: 100%;
+        height: 46px;
+        line-height: 46px;
+        padding: 0;
+        font-size: 20px;
+    }
+
+    .option-secondary {
+        width: 100%;
+        height: 42px;
+    }
+
+    .cell-editor-row {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .cell-editor-label {
+        width: 100%;
+    }
+
+    .cell-editor-input {
+        flex: 1 1 100%;
+        min-width: 0;
+        height: 34px;
+    }
+
+    .cell-editor-actions {
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+
+    .cell-editor-actions .mini-btn {
+        flex: 1 1 calc(50% - 8px);
+        padding: 9px 8px;
+    }
+
+    .cell-modal-overlay {
+        padding: 12px;
+        box-sizing: border-box;
+    }
+
+    .cell-modal-dialog {
+        min-width: 0;
+        width: 100%;
+        padding: 24px 16px 18px;
+        box-sizing: border-box;
+    }
+
+    .json-modal-dialog {
+        width: 100%;
+    }
+
+    .cell-modal-close {
+        width: 34px;
+        height: 34px;
+    }
+
+    .cell-modal-edit-actions {
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+
+    .victory-card {
+        padding: 22px 18px;
+    }
+
+    .victory-title {
+        font-size: 20px;
+    }
+}
+

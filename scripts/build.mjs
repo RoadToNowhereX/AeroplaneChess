@@ -103,6 +103,13 @@ ${floatingUiCode}
     function bootstrap() {
         var root = typeof window !== 'undefined' ? window : globalThis;
         var bridge = root.AeroplaneTavernBridge.createTavernBridge();
+        // 酒馆页面骨架未就绪时稍后重试，避免挂载失败导致悬浮按钮不出现
+        if (!bridge.hostDocument || !bridge.hostDocument.body) {
+            if (typeof root.setTimeout === 'function') {
+                root.setTimeout(bootstrap, 150);
+            }
+            return;
+        }
         root.__AeroplaneTavernInstance = root.AeroplaneFloatingUI.mountFloatingChess({
             bridge: bridge,
             boardHtml: BOARD_HTML

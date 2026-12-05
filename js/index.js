@@ -386,12 +386,57 @@
         }
 
         updateCornerHUD();
+        updateCornerHUD();
         emitToHost('turn_status', {
             phase: gameState.phase,
             currentUser: planeOption.currentUser,
             isPlayerTurn: gameState.phase === 'playing' && isReportAnchorColor(planeOption.currentUser),
             roundNumber: gameState.roundNumber
         });
+    }
+
+    // ==================== 响应式布局 ====================
+    var lastLayoutEmit = null;
+
+    /**
+     * 按视口等比缩放棋盘本体；HUD、设置面板与弹窗保持原始字号，保证小屏可读可点
+     */
+    function fitBoardToViewport() {
+        var main = byId('boardMain');
+        var viewport = byId('boardViewport');
+        var hud = byId('boardHud');
+        if (!main || !viewport) return;
+
+        var winW = (typeof root.innerWidth === 'number' && root.innerWidth > 0) ? root.innerWidth : BOARD_SIZE;
+        var winH = (typeof root.innerHeight === 'number' && root.innerHeight > 0) ? root.innerHeight : BOARD_SIZE;
+        var mobile = winW < 720;
+
+        var hudHeight = (hud && hud.offsetHeight) ? hud.offsetHeight : 36;
+        var padTotal = mobile ? 12 : 16;
+        var gap = mobile ? 6 : 8;
+        var availW = Math.max(200, winW - padTotal);
+        var availH = Math.max(200, winH - hudHeight - gap - padTotal);
+        var scale = Math.min(availW / BOARD_SIZE, availH / BOARD_SIZE, 1);
+
+        main.style.transform = 'scale(' + scale + ')';
+        var boardPx = Math.round(BOARD_SIZE * scale);
+        viewport.style.width = boardPx + 'px';
+        viewport.style.height = boardPx + 'px';
+
+        if (typeof document !== 'undefined' && document.body && document.body.classList) {
+            document.body.classList.toggle('mobile-layout', mobile);
+        }
+
+        var appRoot = byId('appRoot');
+        if (appRoot && typeof appRoot.offsetHeight === 'number' && appRoot.offsetHeight > 0) {
+            var hudWidth = (hud && hud.offsetWidth) ? hud.offsetWidth : 0;
+            var emitW = Math.round(Math.min(winW, Math.max(boardPx, hudWidth) + padTotal));
+            var emitH = Math.round(appRoot.offsetHeight);
+            if (!lastLayoutEmit || lastLayoutEmit.width !== emitW || lastLayoutEmit.height !== emitH) {
+                lastLayoutEmit = { width: emitW, height: emitH };
+                emitToHost('layout_size', lastLayoutEmit);
+            }
+        }
     }
 
     /**
@@ -1309,6 +1354,12 @@
             triggerDiceRoll();
         });
 
+        // 视口变化时重新缩放棋盘
+        if (typeof root.addEventListener === 'function') {
+            root.addEventListener('resize', fitBoardToViewport);
+            root.addEventListener('orientationchange', fitBoardToViewport);
+        }
+
         // 棋子点击（可走棋子走棋；否则点击查看所在格详情）
         byId('boardMain').addEventListener('click', function (e) {
             var target = e.target;
@@ -1568,8 +1619,11 @@
     function initApp() {
         drawBoard();
         syncDOMFromOptions();
-        updateInteractiveState();
         bindEvents();
+        // 先确定窄屏布局（HUD 换行高度变化），再以最终 HUD 高度计算棋盘缩放
+        fitBoardToViewport();
+        updateInteractiveState();
+        fitBoardToViewport();
         emitToHost('board_ready', { boardSize: BOARD_SIZE });
     }
 

@@ -15,6 +15,11 @@
         var hostDoc = bridge.hostDocument;
         var boardSize = 985;
 
+        // 酒馆页面骨架尚未就绪时由 bootstrap 重新调度，避免直接抛错导致入口彻底消失
+        if (!hostDoc || !hostDoc.body) {
+            return null;
+        }
+
         function removeExistingDom() {
             var ids = [BUBBLE_ID, MODAL_ID, STYLE_ID];
             for (var i = 0; i < ids.length; i++) {
@@ -32,13 +37,21 @@
         style.id = STYLE_ID;
         style.textContent = [
             '#' + BUBBLE_ID + ' {',
-            '  position: fixed; z-index: 99990; width: 54px; height: 54px;',
+            '  position: fixed; z-index: 2147483100; width: 54px; height: 54px;',
             '  border-radius: 50%; border: 2px solid rgba(255,255,255,0.85);',
             '  background: linear-gradient(135deg, #3b82f6, #1d4ed8);',
             '  color: #fff; font-size: 24px; cursor: grab;',
             '  display: flex; align-items: center; justify-content: center;',
             '  box-shadow: 0 6px 20px rgba(29, 78, 216, 0.45);',
             '  user-select: none; touch-action: none; transition: transform 0.15s ease;',
+            '}',
+            // 手机端固定在顶部安全区下方，避开底部输入栏与弹出键盘，避免按钮被遮挡
+            '@media screen and (max-width: 720px) {',
+            '  #' + BUBBLE_ID + ' {',
+            '    top: calc(46px + env(safe-area-inset-top, 0px)) !important;',
+            '    right: calc(10px + env(safe-area-inset-right, 0px)) !important;',
+            '    left: auto !important; bottom: auto !important;',
+            '  }',
             '}',
             '#' + BUBBLE_ID + ':hover { transform: scale(1.08); }',
             '#' + BUBBLE_ID + ':active { cursor: grabbing; }',
@@ -49,8 +62,9 @@
             '}',
             '#' + BUBBLE_ID + ' .ac-badge.active { display: block; }',
             '#' + MODAL_ID + ' {',
-            '  position: fixed; inset: 0; z-index: 99995;',
-            '  background: rgba(0, 0, 0, 0.68); backdrop-filter: blur(4px);',
+            '  position: fixed; inset: 0; top: 0; right: 0; bottom: 0; left: 0;',
+            '  z-index: 2147483200;',
+            '  background: rgba(0, 0, 0, 0.72);',
             '  display: none; flex-direction: column; align-items: center; justify-content: center;',
             '  padding: 10px; box-sizing: border-box;',
             '}',
@@ -102,13 +116,21 @@
             };
         }
 
-        if (savedPos && typeof savedPos.left === 'number' && typeof savedPos.top === 'number') {
+        function isNarrowScreen() {
+            return (hostWin.innerWidth || 1024) <= 720;
+        }
+
+        // 手机端忽略桌面端保存的拖拽坐标，固定在顶部安全区（位置由 CSS 媒体查询给出）
+        if (!isNarrowScreen() && savedPos && typeof savedPos.left === 'number' &&
+            typeof savedPos.top === 'number' && isFinite(savedPos.left) && isFinite(savedPos.top)) {
             var clamped = clampBubblePosition(savedPos.left, savedPos.top);
             bubble.style.left = clamped.left + 'px';
             bubble.style.top = clamped.top + 'px';
-        } else {
+        } else if (!isNarrowScreen()) {
             bubble.style.right = '22px';
+            // 不支持 env() 的浏览器会忽略第二条，保留基础值
             bubble.style.bottom = '110px';
+            bubble.style.bottom = 'calc(110px + env(safe-area-inset-bottom, 0px))';
         }
 
         // 居中弹窗容器
@@ -128,33 +150,88 @@
         hostDoc.body.appendChild(modal);
 
         var iframe = hostDoc.getElementById(IFRAME_ID);
-        iframe.style.width = boardSize + 'px';
-        iframe.style.height = boardSize + 'px';
         var stage = hostDoc.getElementById('ac-tavern-stage');
         var badge = hostDoc.getElementById('ac-tavern-badge');
         var barStatus = hostDoc.getElementById('ac-bar-status');
         var closeBtn = hostDoc.getElementById('ac-bar-close');
+        // 棋盘上报的实际内容尺寸（HUD + 缩放后的棋盘），用于让弹窗贴合内容
+        var layoutSize = null;
+        var boardLoaded = false;
+
+        /**
+         * 首次打开弹窗时才加载棋盘内容：
+         * 避免 iframe 在 display:none 的容器里加载，部分手机浏览器会因此显示空白
+         */
+        function loadBoardIfNeeded() {
+            if (boardLoaded) return;
+            boardLoaded = true;
+            var doc = null;
+            try {
+                doc = iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document);
+            } catch (_) {}
+            if (doc && typeof doc.open === 'function' && typeof doc.write === 'function') {
+                try {
+                    doc.open();
+                    doc.write(boardHtml);
+                    doc.close();
+                    return;
+                } catch (_) {}
+            }
+            iframe.srcdoc = boardHtml;
+        }
+
+        function getViewportSize() {
+            var vv = hostWin.visualViewport;
+            if (vv && vv.width > 0 && vv.height > 0) {
+                return {
+                    width: vv.width,
+                    height: vv.height,
+                    left: vv.offsetLeft || 0,
+                    top: vv.offsetTop || 0
+                };
+            }
+            return {
+                width: hostWin.innerWidth || 1024,
+                height: hostWin.innerHeight || 768,
+                left: 0,
+                top: 0
+            };
+        }
 
         function updateScale() {
-            var w = hostWin.innerWidth || 1024;
-            var h = hostWin.innerHeight || 768;
-            var availW = Math.max(280, w - 28);
-            var availH = Math.max(280, h - 76);
-            var scale = Math.min(availW / boardSize, availH / boardSize, 1);
-            var scaledSize = Math.round(boardSize * scale);
-            stage.style.width = scaledSize + 'px';
-            stage.style.height = scaledSize + 'px';
-            iframe.style.transform = 'scale(' + scale + ')';
+            var view = getViewportSize();
+            // 弹窗贴合真实可视区域，键盘弹出或地址栏伸缩时仍能完整显示
+            modal.style.top = view.top + 'px';
+            modal.style.left = view.left + 'px';
+            modal.style.width = view.width + 'px';
+            modal.style.height = view.height + 'px';
+            modal.style.right = 'auto';
+            modal.style.bottom = 'auto';
+
+            var availW = Math.max(280, view.width - 28);
+            var availH = Math.max(280, view.height - 76);
+            var wantW = (layoutSize && layoutSize.width > 0) ? layoutSize.width : boardSize;
+            var wantH = (layoutSize && layoutSize.height > 0) ? layoutSize.height : boardSize + 64;
+            var stageW = Math.round(Math.min(wantW, availW));
+            var stageH = Math.round(Math.min(wantH, availH));
+            stage.style.width = stageW + 'px';
+            stage.style.height = stageH + 'px';
+            // iframe 按实际像素尺寸渲染，由棋盘内部自行等比缩放棋盘本体，
+            // 避免在手机上整体缩小导致 HUD、设置面板与操作按钮不可读
+            iframe.style.width = stageW + 'px';
+            iframe.style.height = stageH + 'px';
+            iframe.style.transform = 'none';
 
             var bar = modal.querySelector('.ac-modal-bar');
             if (bar) {
-                bar.style.maxWidth = scaledSize + 'px';
+                bar.style.maxWidth = stageW + 'px';
             }
         }
 
         function openModal() {
             updateScale();
             modal.classList.add('open');
+            loadBoardIfNeeded();
         }
 
         function closeModal() {
@@ -181,8 +258,15 @@
 
         // 拖拽与点击分离逻辑
         var dragState = null;
+        var lastTouchAt = 0;
 
         function onPointerDown(e) {
+            if (e.touches && e.touches.length) {
+                lastTouchAt = Date.now();
+            } else if (Date.now() - lastTouchAt < 700) {
+                // 触摸后浏览器补发的合成鼠标事件，忽略以免弹窗被连续切换
+                return;
+            }
             if (e.button !== undefined && e.button !== 0) return;
             var rect = bubble.getBoundingClientRect();
             var clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -194,6 +278,7 @@
                 origTop: rect.top,
                 moved: false
             };
+            if (isNarrowScreen()) return;
             bubble.style.right = 'auto';
             bubble.style.bottom = 'auto';
             bubble.style.left = rect.left + 'px';
@@ -202,6 +287,8 @@
 
         function onPointerMove(e) {
             if (!dragState) return;
+            // 手机端按钮固定在顶部，不参与拖拽
+            if (isNarrowScreen()) return;
             var clientX = e.touches ? e.touches[0].clientX : e.clientX;
             var clientY = e.touches ? e.touches[0].clientY : e.clientY;
             var dx = clientX - dragState.startX;
@@ -220,7 +307,7 @@
         function onPointerUp() {
             if (!dragState) return;
             var wasMoved = dragState.moved;
-            if (wasMoved) {
+            if (wasMoved && !isNarrowScreen()) {
                 var rect = bubble.getBoundingClientRect();
                 try {
                     hostWin.localStorage.setItem(POS_STORAGE_KEY, JSON.stringify({
@@ -228,7 +315,7 @@
                         top: rect.top
                     }));
                 } catch (_) {}
-            } else {
+            } else if (!wasMoved) {
                 toggleModal();
             }
             dragState = null;
@@ -261,6 +348,44 @@
 
         hostWin.addEventListener('resize', onResize);
 
+        // 手机浏览器地址栏/键盘伸缩时，visualViewport 变化不一定触发 window.resize
+        function onVisualViewportChange() {
+            if (modal.classList.contains('open')) {
+                updateScale();
+            }
+        }
+
+        var vv = hostWin.visualViewport;
+        if (vv && typeof vv.addEventListener === 'function') {
+            vv.addEventListener('resize', onVisualViewportChange);
+            vv.addEventListener('scroll', onVisualViewportChange);
+        }
+
+        // 页面从 bfcache 恢复或酒馆重新渲染后，确保悬浮入口仍在文档中
+        function ensureWidgetDom() {
+            if (!hostDoc.body) return;
+            if (!hostDoc.getElementById(STYLE_ID)) {
+                (hostDoc.head || hostDoc.body).appendChild(style);
+            }
+            if (!hostDoc.getElementById(BUBBLE_ID)) {
+                hostDoc.body.appendChild(bubble);
+            }
+            if (!hostDoc.getElementById(MODAL_ID)) {
+                hostDoc.body.appendChild(modal);
+            }
+        }
+
+        function onVisibilityChange() {
+            if (!hostDoc.hidden) {
+                ensureWidgetDom();
+            }
+        }
+
+        hostWin.addEventListener('pageshow', ensureWidgetDom);
+        if (typeof hostDoc.addEventListener === 'function') {
+            hostDoc.addEventListener('visibilitychange', onVisibilityChange);
+        }
+
         // 监听来自棋盘 iframe 的消息（注意：iframe 挂载在 hostWin 下，其 parent 即为 hostWin）
         function onBoardMessage(event) {
             var data = event.data;
@@ -271,13 +396,15 @@
                 var readyPayload = data.payload || {};
                 if (typeof readyPayload.boardSize === 'number' && readyPayload.boardSize > 0) {
                     boardSize = readyPayload.boardSize;
-                    iframe.style.width = boardSize + 'px';
-                    iframe.style.height = boardSize + 'px';
-                    if (modal.classList.contains('open')) {
-                        updateScale();
-                    }
                 }
                 pushSavedStateToBoard();
+            } else if (data.type === 'layout_size') {
+                var layoutPayload = data.payload || {};
+                if (typeof layoutPayload.width === 'number' && layoutPayload.width > 0 &&
+                    typeof layoutPayload.height === 'number' && layoutPayload.height > 0) {
+                    layoutSize = { width: layoutPayload.width, height: layoutPayload.height };
+                    updateScale();
+                }
             } else if (data.type === 'state_changed') {
                 bridge.saveAllData(data.payload);
             } else if (data.type === 'round_report') {
@@ -305,9 +432,10 @@
         }
 
         hostWin.addEventListener('message', onBoardMessage);
-        iframe.srcdoc = boardHtml;
 
-        function cleanup() {
+        function cleanup(evt) {
+            // 页面只是进入 bfcache 时保留悬浮入口与监听，返回酒馆后按钮仍可直接使用
+            if (evt && evt.persisted) return;
             bubble.removeEventListener('mousedown', onPointerDown);
             bubble.removeEventListener('touchstart', onPointerDown);
             hostWin.removeEventListener('mousemove', onPointerMove);
@@ -315,7 +443,15 @@
             hostWin.removeEventListener('mouseup', onPointerUp);
             hostWin.removeEventListener('touchend', onPointerUp);
             hostWin.removeEventListener('resize', onResize);
+            hostWin.removeEventListener('pageshow', ensureWidgetDom);
             hostWin.removeEventListener('message', onBoardMessage);
+            if (vv && typeof vv.removeEventListener === 'function') {
+                vv.removeEventListener('resize', onVisualViewportChange);
+                vv.removeEventListener('scroll', onVisualViewportChange);
+            }
+            if (typeof hostDoc.removeEventListener === 'function') {
+                hostDoc.removeEventListener('visibilitychange', onVisibilityChange);
+            }
             removeExistingDom();
         }
 

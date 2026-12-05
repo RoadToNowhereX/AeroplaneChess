@@ -485,7 +485,7 @@ await test('Bundled single JS file mounts bubble/modal onto window.parent, scale
     const stage = idRegistry.get('ac-tavern-stage');
     assert.ok(bubble, 'floating bubble must be mounted');
     assert.ok(modal, 'modal must be mounted');
-    assert.ok(iframe && iframe.srcdoc.includes('drawBoard'), 'iframe srcdoc must contain board code');
+    assert.ok(iframe, 'board iframe must be mounted');
 
     // 模拟 iframe contentWindow
     iframe.contentWindow = {
@@ -497,6 +497,7 @@ await test('Bundled single JS file mounts bubble/modal onto window.parent, scale
     hostWindow.dispatchHost('mouseup', {});
     assert.ok(modal.classList.contains('open'), 'clicking bubble should open modal');
     assert.equal(stage.style.width, '392px', 'stage should scale to 420-28=392px');
+    assert.ok(iframe.srcdoc.includes('drawBoard'), 'board content should load when modal opens');
 
     // 模拟棋盘通知 board_ready 与 round_report
     hostWindow.dispatchHost('message', {

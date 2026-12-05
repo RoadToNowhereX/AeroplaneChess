@@ -6,7 +6,7 @@ SillyTavern 酒馆助手（JS-Slash-Runner）悬浮弹窗版飞行棋。
 
 1. 打开 SillyTavern -> 扩展 -> 酒馆助手 -> 脚本库
 2. 导入 `dist/aeroplane-chess-tavern.js` 并启用
-3. 点击页面右下角的悬浮气泡打开棋盘
+3. 点击悬浮气泡打开棋盘（桌面在页面右下角，手机在顶部安全区下方）
 
 ### 开发
 
